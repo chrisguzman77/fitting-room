@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index';
-import { postJson, rateLimiter, testEnv } from './test-helpers';
+import { fakeImages, postJson, rateLimiter, testEnv } from './test-helpers';
 
 describe('worker app', () => {
   it('reports health', async () => {
@@ -124,5 +124,43 @@ describe('POST /api/recommend-outfit', () => {
     const res = await ask({ closet, request: 'brunch' });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'Darling could not put an outfit together right now. Please try again.' });
+  });
+});
+
+describe('POST /api/remove-background', () => {
+  const photo = 'data:image/jpeg;base64,SlBFRw==';
+  const remove = (body: object, env = testEnv()) => app.request('/api/remove-background', postJson(body), env);
+
+  it('rejects anything that is not an image data URL', async () => {
+    const res = await remove({ image: 'hello' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please send an image as a data URL.', retryable: false });
+  });
+
+  it('returns the cut-out', async () => {
+    const res = await remove({ image: photo }, testEnv({ IMAGES: fakeImages('V0VCUA==').binding }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ image: 'data:image/webp;base64,V0VCUA==' });
+  });
+
+  it('offers a retry when Cloudflare Images fails', async () => {
+    const res = await remove({ image: photo }, testEnv({ IMAGES: fakeImages('', new Error('boom')).binding }));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'Background removal failed.', retryable: true });
+  });
+
+  it('explains when the free monthly limit is used up', async () => {
+    const limitError = Object.assign(new Error('limit'), { code: 9422 });
+    const res = await remove({ image: photo }, testEnv({ IMAGES: fakeImages('', limitError).binding }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: 'Background removal has reached its free monthly limit. Keep the original photo for now.',
+      retryable: false,
+    });
+  });
+
+  it('is rate limited', async () => {
+    const res = await remove({ image: photo }, testEnv({ LIMITER: rateLimiter(false) }));
+    expect(res.status).toBe(429);
   });
 });

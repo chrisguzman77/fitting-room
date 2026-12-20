@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { pickOutfit, type ClosetItem } from './outfitPicker';
 import { buildPrompt, cleanCloset, responseSchema, validateRecommendation } from './darling';
 import { GeminiAnswerError, generateJson } from './gemini';
+import { describeFailure, isImageDataUrl, removeBackground } from './backgroundRemoval';
 
 // Everything the Worker gets from Cloudflare (see wrangler.jsonc). GEMINI_API_KEY is a secret:
 // `.dev.vars` locally, `npx wrangler secret put GEMINI_API_KEY` in production.
@@ -101,6 +102,23 @@ app.post('/api/recommend-outfit', rateLimit, async (c) => {
     }
     console.error('Gemini API Error:', error);
     return c.json({ error: 'Darling could not put an outfit together right now. Please try again.' }, 500);
+  }
+});
+
+// Remove the background from a clothing photo. The frontend sends it as a data URL.
+app.post('/api/remove-background', rateLimit, async (c) => {
+  const { image } = await readJson(c.req);
+
+  if (!isImageDataUrl(image)) {
+    return c.json({ error: 'Please send an image as a data URL.', retryable: false }, 400);
+  }
+
+  try {
+    return c.json({ image: await removeBackground(c.env.IMAGES, image) });
+  } catch (error) {
+    console.error('Cloudflare Images error:', error);
+    const failure = describeFailure(error);
+    return c.json({ error: failure.error, retryable: failure.retryable }, failure.status);
   }
 });
 
