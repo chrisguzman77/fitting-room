@@ -17,7 +17,7 @@
 - **Package versions:** install exactly these ranges:
   - `hono@^5.0.3`
   - `wrangler@^4.176.0`
-  - `@cloudflare/vite-plugin@^2.2.0`
+  - `@cloudflare/vite-plugin@^1.72.3` (not 2.x: 2.0 stopped reading `wrangler.jsonc` and needs `cloudflare.config.ts`; moving to that format, with `npx cf migrate`, is left for later)
   - `@cloudflare/workers-types@^5.20261217.1`
   - `typescript@^7.1.2`
   - `vitest@^5.1.2`
@@ -121,7 +121,7 @@ dist-ssr
 
 ```bash
 npm install hono@^5.0.3
-npm install -D wrangler@^4.176.0 @cloudflare/vite-plugin@^2.2.0 @cloudflare/workers-types@^5.20261217.1 typescript@^7.1.2 vitest@^5.1.2
+npm install -D wrangler@^4.176.0 @cloudflare/vite-plugin@^1.72.3 @cloudflare/workers-types@^5.20261217.1 typescript@^7.1.2 vitest@^5.1.2
 ```
 
 Expected: both finish without `ERESOLVE` errors.
@@ -289,10 +289,10 @@ with:
 In `eslint.config.js`, replace `globalIgnores(['dist']),` with:
 
 ```js
-  globalIgnores(['dist', '.wrangler', 'worker']),
+  globalIgnores(['dist', '.wrangler', 'worker', 'server']),
 ```
 
-(`worker/` is TypeScript, checked by `npm run typecheck` instead.)
+(`worker/` is TypeScript, checked by `npm run typecheck` instead. `server/` is the old Node-only Express code, which this config never covered; Task 7 deletes it and removes `'server'` from this list.)
 
 - [ ] **Step 8: Write the test helpers**
 
@@ -1961,7 +1961,7 @@ EOF
 ### Task 7: Point the app at the Worker and remove the Express server
 
 **Files:**
-- Modify: `src/api/config.js`, `src/api/removeBackground.js`, `src/pages/MyCloset.jsx`
+- Modify: `src/api/config.js`, `src/api/removeBackground.js`, `src/pages/MyCloset.jsx`, `eslint.config.js`
 - Delete: `server/`
 
 **Interfaces:**
@@ -2044,6 +2044,12 @@ ls server 2>/dev/null || echo "server/ is gone"
 ```
 
 Expected: `server/ is gone`.
+
+Then, in `eslint.config.js`, take `'server'` back out of the ignore list (Task 1 added it only while `server/` existed):
+
+```js
+  globalIgnores(['dist', '.wrangler', 'worker']),
+```
 
 - [ ] **Step 5: Run every automated check**
 

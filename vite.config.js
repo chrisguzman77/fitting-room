@@ -1,13 +1,19 @@
 
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { cloudflare } from '@cloudflare/vite-plugin'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
   plugins: [
     react(),
+    cloudflare(),
     VitePWA({
       registerType: 'autoUpdate',
+      // The Worker answers /api/*, so the service worker must never serve the app page there.
+      workbox: {
+        navigateFallbackDenylist: [/^\/api\//],
+      },
       manifest: {
         name: 'The Fitting Room',
         short_name: 'Fitting Room',
