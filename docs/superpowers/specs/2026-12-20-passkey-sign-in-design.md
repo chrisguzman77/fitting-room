@@ -204,11 +204,15 @@ The existing `LIMITER` (10 a minute) gets new keys:
 - `wrangler.jsonc`: `"d1_databases": [{ "binding": "DB", "database_name": "outfit-darling", "database_id": "<from d1 create>", "migrations_dir": "migrations" }]`.
 - `Bindings` in `worker/index.ts` gets `DB: D1Database`.
 - `package.json` scripts:
-  - `"dev": "wrangler d1 migrations apply outfit-darling --local && vite"`
-  - `"deploy": "vite build && wrangler d1 migrations apply outfit-darling --remote && wrangler deploy"`
+  - `"dev": "wrangler d1 migrations apply outfit-darling --local --config wrangler.jsonc && vite"`
+  - `"deploy": "vite build && wrangler d1 migrations apply outfit-darling --remote --config wrangler.jsonc && wrangler deploy"`
   - When a migration is new, wrangler asks to confirm it once.
+  - `--config wrangler.jsonc` makes wrangler read the project's config, not the copy `vite build` writes to `dist/`.
 - One-time setup, run by the user or with their OK: `npx wrangler d1 create outfit-darling`. The printed `database_id` goes into `wrangler.jsonc`. It's an id, not a secret.
-- README: add the one-time step, and note that sign-in works only at https://outfitdarling.com and on `localhost`, not at a LAN address such as 192.168.1.99.
+- README:
+  - add the one-time step;
+  - note that sign-in works only at https://outfitdarling.com and on `localhost`, not at a LAN address such as 192.168.1.99;
+  - change the Workers Builds deploy command so it applies migrations too.
 
 ## Front end
 
@@ -226,7 +230,7 @@ The existing `LIMITER` (10 a minute) gets new keys:
 - **`src/App.jsx`:**
   - It keeps a sign-in state: `checking`, `signed-in` (with the user), `signed-out` or `offline`, set from `getMe()` on open.
   - `onSignedOut` switches it to `signed-out`.
-  - The closet, looks and plans load as now, except while signed out.
+  - The closet, looks and plans load from the phone as now. The welcome window only hides the app.
 
 ## Testing
 
