@@ -91,6 +91,7 @@ async function runBackgroundRemoval(file) {
 
   try {
     const cutOut = await removeBackground(file)
+    if (request !== photoRequest.current) return
     // Close the borders in on the clothing, so it looks bigger in its box.
     let image = cutOut
     let cropped = false

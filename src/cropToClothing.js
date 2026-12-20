@@ -49,22 +49,43 @@ function loadImage(dataUrl) {
   })
 }
 
+function drawingContext(canvas) {
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('No canvas to draw the photo on.')
+  return context
+}
+
 // Browser only (it uses canvas). Resolves to the photo cropped to its clothing, as WebP (PNG where the
-// browser can't make WebP), or to the same data URL when there's nothing to crop.
+// browser can't make WebP), or to the same data URL when the clothing already fills the photo.
+// Throws when the photo can't be read, drawn or encoded, so callers keep the photo they have.
 export async function cropToClothing(dataUrl) {
   const image = await loadImage(dataUrl)
   const width = image.naturalWidth
   const height = image.naturalHeight
   const whole = document.createElement('canvas')
-  whole.width = width
-  whole.height = height
-  const context = whole.getContext('2d')
-  context.drawImage(image, 0, 0)
-  const box = clothingBox(context.getImageData(0, 0, width, height))
-  if (!box || (box.width === width && box.height === height)) return dataUrl
   const cropped = document.createElement('canvas')
-  cropped.width = box.width
-  cropped.height = box.height
-  cropped.getContext('2d').drawImage(whole, box.x, box.y, box.width, box.height, 0, 0, box.width, box.height)
-  return cropped.toDataURL('image/webp', 0.9)
+  try {
+    whole.width = width
+    whole.height = height
+    const context = drawingContext(whole)
+    context.drawImage(image, 0, 0)
+    const box = clothingBox(context.getImageData(0, 0, width, height))
+    // A cut-out always shows something. An iPhone out of canvas memory reads back a blank canvas, so
+    // "nothing visible" means the photo couldn't be read; it is kept and tried again.
+    if (!box) throw new Error('Nothing visible in the photo.')
+    if (box.width === width && box.height === height) return dataUrl
+    cropped.width = box.width
+    cropped.height = box.height
+    drawingContext(cropped).drawImage(whole, box.x, box.y, box.width, box.height, 0, 0, box.width, box.height)
+    const result = cropped.toDataURL('image/webp', 0.9)
+    // A failed encode gives "data:," instead of throwing. It must never replace a saved photo.
+    if (!result.startsWith('data:image/')) throw new Error('Could not save the cropped photo.')
+    return result
+  } finally {
+    // Safari on iPhone caps the memory all canvases share; shrinking them to nothing frees theirs now.
+    for (const canvas of [whole, cropped]) {
+      canvas.width = 0
+      canvas.height = 0
+    }
+  }
 }

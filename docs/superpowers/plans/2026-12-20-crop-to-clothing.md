@@ -507,3 +507,17 @@ Serve `dist/client` and open it in Chrome. The check needs no back end: it store
 git add src/pages/MyCloset.jsx src/App.jsx
 git commit -m "Crop new clothing photos after background removal, and saved ones once on open"
 ```
+
+---
+
+### After the review: fixes
+
+The whole-branch review ("with fixes") found two Important issues and a few Minor ones. These changes were made test-first. The new tests failed on the old code and pass now.
+
+- **`src/cropToClothing.js`:**
+  - `cropToClothing` throws unless the encoded result starts with `data:image/`. A failed encode gives `data:,`, which must never replace a saved photo.
+  - It also throws when there is no canvas context, or when nothing is visible, since an iPhone out of canvas memory reads back a blank canvas.
+  - Both canvases are shrunk to 0×0 in a `finally`.
+- **`src/cropToClothing.test.js`:** a `cropToClothing` block with `Image` and `document` stubbed (4 tests). The suite is now 69 tests.
+- **`src/pages/MyCloset.jsx`:** a stale request returns before cropping, as well as after.
+- **Left as specified:** a saved photo that fails to decode is retried on every open, with no cap. The pass's promise gets no `.catch`, because every await inside it is already guarded.

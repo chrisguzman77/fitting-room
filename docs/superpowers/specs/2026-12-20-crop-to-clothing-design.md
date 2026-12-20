@@ -22,12 +22,17 @@ Nothing else on screen changes.
 
 - **The box** covers every pixel whose alpha is 8 or more. Fainter pixels are ignored, so a faint haze left by background removal can't hold the borders open.
 - **The margin** is 3% of the box's longer side on each side, kept inside the photo, so the clothing doesn't touch the frame's edge.
-- **If nothing is visible**, or the box already fills the whole photo, the photo is returned unchanged and is not re-encoded.
+- **If the box already fills the whole photo**, the photo is returned unchanged and is not re-encoded.
+- **If nothing is visible, the crop fails.**
+  - A cut-out always shows something. An iPhone out of canvas memory reads back a blank canvas, so "nothing visible" means the photo couldn't be read.
+  - The photo is kept and tried again, never marked as done.
 - **Otherwise** the box is drawn onto a canvas of its size and encoded as `image/webp` at quality 0.9. Browsers that can't make WebP, such as Safari on iPhone, return PNG, and that is kept.
+- **A failed encode** gives `data:,` instead of an error. It counts as a failure, so it can never replace a saved photo. A missing canvas context is a failure too.
+- **Both canvases are shrunk to 0×0 afterwards**, even after a failure. Safari on iPhone caps the memory all canvases share, and the open-time pass crops many photos in a row.
 
 ## New photos (My Closet, Add Clothing)
 
-- After `removeBackground(file)` succeeds, the cut-out is cropped before the preview shows it. The status stays "processing" until the crop finishes.
+- After `removeBackground(file)` succeeds, a stale request (she picked another photo meanwhile) stops before cropping. Otherwise the cut-out is cropped before the preview shows it. The status stays "processing" until the crop finishes.
 - **If the crop throws**, the uncropped cut-out is used, with no message. The item is saved without the `cropped` mark, so the next app open crops it.
 - On Save, the item stores `cropped: true` when the crop succeeded.
 - **"Keep the original photo"** is not cropped. Its item has `backgroundRemoved: false`.
@@ -65,6 +70,10 @@ Nothing else on screen changes.
   - the margin is clamped at the photo's edges;
   - a fully transparent image gives `null`;
   - a fully opaque image gives the whole photo.
+- `cropToClothing`, with a stand-in browser (`Image` and `document` stubbed):
+  - it crops to the box and frees both canvases;
+  - it returns the same photo when the clothing fills it;
+  - it throws on a `data:,` encode, on a missing context, and when nothing is visible.
 - `needsCrop`: true for a background-removed or older data-URL item. False when the item is already cropped, was kept as the original, or has no data URL.
 - `updateItem`: changes only that item's given fields, keeps its id, and returns `null` for a missing id.
 - `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` pass, and the existing 55 tests keep passing.
