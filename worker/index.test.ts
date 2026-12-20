@@ -164,3 +164,67 @@ describe('POST /api/remove-background', () => {
     expect(res.status).toBe(429);
   });
 });
+
+describe('GET /api/weather', () => {
+  const openMeteo = (high: number) =>
+    Response.json({
+      daily: {
+        time: ['2026-12-24'],
+        temperature_2m_max: [high],
+        temperature_2m_min: [50],
+        precipitation_probability_max: [30],
+      },
+    });
+  const requestedUrl = (fetchMock: ReturnType<typeof vi.fn>) =>
+    new URL(String((fetchMock.mock.calls[0] as unknown as [URL])[0]));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('needs a location', async () => {
+    const res = await app.request('/api/weather?lat=40.7', {}, testEnv());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please send lat and lon.' });
+  });
+
+  it('returns the forecast for the requested day', async () => {
+    const fetchMock = vi.fn(async () => openMeteo(72));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await app.request('/api/weather?lat=40.71&lon=-74.01&date=2026-12-24', {}, testEnv());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ date: '2026-12-24', high: 72, low: 50, rainChance: 30, weather: 'mild' });
+    const url = requestedUrl(fetchMock);
+    expect(url.origin + url.pathname).toBe('https://api.open-meteo.com/v1/forecast');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      latitude: '40.71',
+      longitude: '-74.01',
+      daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+      temperature_unit: 'fahrenheit',
+      timezone: 'auto',
+      start_date: '2026-12-24',
+      end_date: '2026-12-24',
+    });
+  });
+
+  it('asks for today when no date is given', async () => {
+    const fetchMock = vi.fn(async () => openMeteo(85));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await app.request('/api/weather?lat=1&lon=2', {}, testEnv());
+
+    expect(((await res.json()) as { weather: string }).weather).toBe('hot');
+    const url = requestedUrl(fetchMock);
+    expect(url.searchParams.get('forecast_days')).toBe('1');
+    expect(url.searchParams.has('start_date')).toBe(false);
+  });
+
+  it('explains when Open-Meteo has no forecast', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('out of range', { status: 400 })));
+    const res = await app.request('/api/weather?lat=1&lon=2&date=2027-06-01', {}, testEnv());
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'Could not get the weather. Forecasts only go about 2 weeks ahead.' });
+  });
+});

@@ -4,6 +4,7 @@ import { pickOutfit, type ClosetItem } from './outfitPicker';
 import { buildPrompt, cleanCloset, responseSchema, validateRecommendation } from './darling';
 import { GeminiAnswerError, generateJson } from './gemini';
 import { describeFailure, isImageDataUrl, removeBackground } from './backgroundRemoval';
+import { ForecastUnavailableError, getForecast } from './weather';
 
 // Everything the Worker gets from Cloudflare (see wrangler.jsonc). GEMINI_API_KEY is a secret:
 // `.dev.vars` locally, `npx wrangler secret put GEMINI_API_KEY` in production.
@@ -119,6 +120,26 @@ app.post('/api/remove-background', rateLimit, async (c) => {
     console.error('Cloudflare Images error:', error);
     const failure = describeFailure(error);
     return c.json({ error: failure.error, retryable: failure.retryable }, failure.status);
+  }
+});
+
+// The weather for a place and date, labelled "hot", "mild" or "cold".
+app.get('/api/weather', async (c) => {
+  const lat = c.req.query('lat');
+  const lon = c.req.query('lon');
+
+  if (!lat || !lon) {
+    return c.json({ error: 'Please send lat and lon.' }, 400);
+  }
+
+  try {
+    return c.json(await getForecast(lat, lon, c.req.query('date')));
+  } catch (error) {
+    if (error instanceof ForecastUnavailableError) {
+      return c.json({ error: 'Could not get the weather. Forecasts only go about 2 weeks ahead.' }, 502);
+    }
+    console.error(error);
+    return c.json({ error: 'Something went wrong getting the weather.' }, 500);
   }
 });
 
