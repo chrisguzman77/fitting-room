@@ -50,8 +50,8 @@ server/   Express API (own package.json)
 After:
 
 ```
-package.json, wrangler.jsonc, tsconfig.json, vite.config.js, eslint.config.js, index.html
-.dev.vars.example
+package.json, wrangler.jsonc, tsconfig.json, vite.config.js, vitest.config.js, eslint.config.js, index.html
+.dev.vars.example, .node-version
 public/                   moved from client/public
 src/                      moved from client/src (only the edits listed below)
 worker/
@@ -61,6 +61,7 @@ worker/
   gemini.ts               one function: call Gemini, return the parsed JSON answer
   backgroundRemoval.ts    data URL in, Images binding, WebP data URL out
   weather.ts              Open-Meteo request and the hot/mild/cold label
+  test-helpers.ts         fake bindings and request helpers for tests
   *.test.ts               tests next to the code they cover
 ```
 
@@ -72,7 +73,7 @@ Removed: `server/` (including the unused `sampleCloset.js`), `client/README.md`,
 
 ## API
 
-All JSON. Request and response shapes stay the same except where marked. Existing error messages are kept wherever the case still exists.
+All JSON. Request and response shapes stay the same except where marked. Existing error messages are kept wherever the case still exists. The one exception is the missing-key message, which now points to `.dev.vars` and Worker secrets instead of `server/.env`.
 
 | Route | Request | Success | Errors |
 |---|---|---|---|
@@ -89,9 +90,9 @@ All `POST` routes keep the old 15 MB body limit (`hono/body-limit`), returning 4
 ## Background removal
 
 1. Check that the body is `data:image/…;base64,…`.
-2. Decode with native `Buffer` (from `nodejs_compat`). A byte-by-byte JavaScript loop could exceed the free plan's 10 ms CPU limit.
-3. `env.IMAGES.input(stream).transform({ segment: "foreground" }).output({ format: "image/webp" })`.
-4. Encode the result with `Buffer` and return it as a WebP data URL.
+2. Pass the base64 text straight to the binding: `env.IMAGES.input(stream, { encoding: "base64" })`. The binding decodes it, so the Worker never loops over the bytes and stays within the free plan's 10 ms CPU limit.
+3. `.transform({ segment: "foreground" }).output({ format: "image/webp" })`.
+4. Read the result with `result.image({ encoding: "base64" })` and return it as a WebP data URL.
 
 Errors:
 - An Images error showing the free monthly limit (code 9422) returns 503 "Background removal has reached its free monthly limit. Keep the original photo for now." with `retryable: false`.
@@ -130,7 +131,6 @@ Data URLs stay for now so the closet page doesn't change. Phase 2 moves to binar
 - **`wrangler.jsonc`:**
   - `name: "outfit-darling"` and `main: "worker/index.ts"`.
   - `compatibility_date`: the implementation date.
-  - `nodejs_compat`, for `Buffer`.
   - The assets settings above, the `IMAGES` binding, the `LIMITER` rate limit, and `vars.GEMINI_MODEL`.
   - Observability turned on, so CPU time per request is visible.
 - **Secrets:** `GEMINI_API_KEY`, set with `wrangler secret put` in production and in `.dev.vars` locally. Add `.dev.vars*` (except `.dev.vars.example`) and `.wrangler/` to `.gitignore`.
@@ -145,9 +145,9 @@ Data URLs stay for now so the closet page doesn't change. Phase 2 moves to binar
   | `test` | `vitest run` |
   | `typecheck` | `tsc --noEmit` |
   | `lint` | `eslint .` |
-  | `cf-typegen` | `wrangler types` |
 
-- **Node:** 20.19+ or 22.12+, as today.
+- **Types:** the Worker is type-checked against `@cloudflare/workers-types`. The `Bindings` type is written by hand in `worker/index.ts`, so no generated file is needed.
+- **Node:** 22.19+, because Wrangler requires it (Vitest and Hono 5 need 22.12+). A `.node-version` file pins Cloudflare's build to Node 24.
 
 ## Deployment
 
@@ -194,7 +194,7 @@ Automated tests run with Vitest in Node.
 | Risk | Mitigation |
 |---|---|
 | Cloudflare's background removal is in beta, and its quality on clothing is unproven | Compare cut-outs of real closet photos during manual testing. Photoroom ($0.02 an image) is the fallback, swapped inside `backgroundRemoval.ts` |
-| Base64 work goes over the 10 ms CPU limit | Native `Buffer`; check CPU time in the dashboard; phase 2 moves to binary uploads |
+| Base64 work goes over the 10 ms CPU limit | The Images binding decodes and encodes base64 itself; check CPU time in the dashboard; phase 2 moves to binary uploads |
 | The error format for the Images monthly limit is unknown | Unknown errors return 502 and can be retried; confirm the format during implementation |
 | Rate limiting isn't enforced on the free plan | Hard caps mean no bill; logins arrive in phase 2 |
 | Vite 8 with the Cloudflare plugin has a known `require()` problem in external modules | Use plugin 1.21 or later; Hono is ESM-only |
