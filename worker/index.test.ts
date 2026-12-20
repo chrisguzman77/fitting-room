@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import app from './index';
-import { testEnv } from './test-helpers';
+import { postJson, testEnv } from './test-helpers';
 
 describe('worker app', () => {
   it('reports health', async () => {
@@ -23,5 +23,24 @@ describe('worker app', () => {
     );
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({ error: 'That upload is too large.', retryable: false });
+  });
+});
+
+describe('POST /api/outfit', () => {
+  it('rejects an empty closet', async () => {
+    const res = await app.request('/api/outfit', postJson({ closet: [] }), testEnv());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please send a closet with at least one item.' });
+  });
+
+  it('returns an outfit built from the closet', async () => {
+    const closet = [
+      { id: 't1', category: 'top' },
+      { id: 'b1', category: 'bottom' },
+      { id: 's1', category: 'shoes' },
+    ];
+    const res = await app.request('/api/outfit', postJson({ closet, mode: 'separates' }), testEnv());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ type: 'separates', top: closet[0], bottom: closet[1], dress: null, shoes: closet[2] });
   });
 });
