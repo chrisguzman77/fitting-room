@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { API_URL } from '../api/config';
+import { apiFetch } from '../api/config';
 import { askDarling } from '../api/stylist';
 import PlanOutfitModal from '../components/PlanOutfitModal';
 import { WindowControls } from '../components/WindowControls';
@@ -111,7 +111,7 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
 
       // No aesthetic: the picker chooses from the whole closet. Weather only when the user
       // checked a forecast; without it the picker ignores warmth.
-      const response = await fetch(`${API_URL}/api/outfit`, {
+      const response = await apiFetch('/api/outfit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ closet: lightCloset, weather: forecast?.weather, mode }),
@@ -267,7 +267,7 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
         lon: position.coords.longitude.toFixed(2),
         date: forecastDate,
       });
-      const response = await fetch(`${API_URL}/api/weather?${params}`);
+      const response = await apiFetch(`/api/weather?${params}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
 

@@ -1,0 +1,88 @@
+import { sendSignal, startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { API_URL } from './config';
+
+// Who is signed in on this device. 'offline' covers no connection and any server trouble,
+// so the app can still open with what's saved on the phone.
+export async function getMe() {
+  try {
+    const response = await fetch(`${API_URL}/api/me`, { credentials: 'same-origin' });
+    if (response.status === 401) return { status: 'signed-out' };
+    if (!response.ok) return { status: 'offline' };
+    const { user } = await response.json();
+    return { status: 'signed-in', user };
+  } catch {
+    return { status: 'offline' };
+  }
+}
+
+async function post(path, body = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    // fromServer: the message was written for people, so the welcome window shows it as is.
+    throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), {
+      fromServer: Boolean(data.error),
+      unknownCredential: data.unknownCredential === true,
+    });
+  }
+  return data;
+}
+
+// One-time challenges, fetched before the tap: Safari opens Face ID only directly on a tap.
+export async function getSignUpOptions() {
+  return (await post('/api/auth/register/options')).options;
+}
+
+export async function getSignInOptions() {
+  return (await post('/api/auth/login/options')).options;
+}
+
+// Face ID makes a passkey labelled with the name. The server saves it and signs in.
+export async function createAccount(name, options) {
+  const label = name.trim();
+  const response = await startRegistration({
+    optionsJSON: { ...options, user: { ...options.user, name: label, displayName: label } },
+  });
+  return (await post('/api/auth/register/verify', { name: label, response })).user;
+}
+
+export async function signIn(options) {
+  const response = await startAuthentication({ optionsJSON: options });
+  try {
+    return (await post('/api/auth/login/verify', { response })).user;
+  } catch (error) {
+    // The passkey's account was deleted, so ask the phone to forget the passkey.
+    if (error.unknownCredential) {
+      await quietly(sendSignal({ signalName: 'unknownCredential', rpID: location.hostname, credentialID: response.id }));
+    }
+    throw error;
+  }
+}
+
+export async function signOut() {
+  await post('/api/auth/logout');
+}
+
+export async function deleteAccount(user) {
+  const response = await fetch(`${API_URL}/api/me`, { method: 'DELETE', credentials: 'same-origin' });
+  // A 401 means the account or this session is already gone, which is what was asked for.
+  if (!response.ok && response.status !== 401) throw new Error('Could not delete your account. Please try again.');
+  // Tell the phone this account has no passkeys left, so it removes them.
+  await quietly(
+    sendSignal({ signalName: 'allAcceptedCredentials', rpID: location.hostname, userID: user.id, allAcceptedCredentialIDs: [] }),
+  );
+}
+
+// Passkey signals are a nicety that older browsers don't have.
+async function quietly(promise) {
+  try {
+    await promise;
+  } catch {
+    // Not supported here.
+  }
+}

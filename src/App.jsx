@@ -17,6 +17,10 @@ import {
 import { cropToClothing, needsCrop } from './cropToClothing'
 import { normalizeOutfit } from './outfit'
 import './App.css'
+import { getMe } from './api/auth'
+import { onSignedOut } from './api/config'
+import AccountMenu from './components/AccountMenu'
+import WelcomeScreen from './components/WelcomeScreen'
 import fittingRoomTitle from './assets/branding/fitting-room-title.png'
 import lookbookLabel from './assets/navigation/lookbook.png'
 import myWeekLabel from './assets/navigation/my_week.png'
@@ -83,6 +87,23 @@ function App() {
   // The outfit on Style Me's dressing room. Kept here so it survives switching tabs,
   // and so My Week / Lookbook can open an outfit in Style Me.
   const [styleDraft, setStyleDraft] = useState(emptyDraft)
+
+  // Who is signed in: 'checking' until GET /api/me answers, then 'signed-in' (with the user),
+  // 'signed-out', or 'offline' (no connection: the app opens with what's on the phone).
+  const [account, setAccount] = useState({ status: 'checking' })
+
+  useEffect(() => {
+    let cancelled = false
+    getMe().then((result) => {
+      if (!cancelled) setAccount(result)
+    })
+    // Any request answered "please sign in" brings back the welcome window.
+    onSignedOut(() => setAccount({ status: 'signed-out' }))
+    return () => {
+      cancelled = true
+      onSignedOut(() => {})
+    }
+  }, [])
 
   // Read saved clothes, looks and plans from IndexedDB. This only reads, so it never overwrites stored data.
   function fetchCloset(isCancelled = () => false) {
@@ -184,6 +205,8 @@ function App() {
     return content
   }
 
+  if (account.status === 'checking') return null
+
   return (
     <div className="app-shell">
       {/* Title artwork with the subtitle centered underneath. The cat mascot (pwa-192x192.png)
@@ -202,8 +225,15 @@ function App() {
           <p className="eyebrow app-header-subtitle">YOUR DIGITAL WARDROBE</p>
         </div>
         <img src={flowerDecor} alt="" className="app-header-decor" />
+        {account.status === 'signed-in' && (
+          <AccountMenu user={account.user} onSignedOut={() => setAccount({ status: 'signed-out' })} />
+        )}
       </header>
 
+      {account.status === 'signed-out' ? (
+        <WelcomeScreen onSignedIn={(user) => setAccount({ status: 'signed-in', user })} />
+      ) : (
+        <>
       <main className="app-main">
         {activeTab === 'closet' && (
           <section className="page">
@@ -308,6 +338,8 @@ function App() {
           </button>
         ))}
       </nav>
+        </>
+      )}
     </div>
   )
 }
