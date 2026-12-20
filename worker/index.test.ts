@@ -44,6 +44,12 @@ describe('POST /api/outfit', () => {
     expect(await res.json()).toEqual({ type: 'separates', top: closet[0], bottom: closet[1], dress: null, shoes: closet[2] });
   });
 
+  it('is not rate limited', async () => {
+    const limiter = rateLimiter(true);
+    await app.request('/api/outfit', postJson({ closet: [] }), testEnv({ LIMITER: limiter }));
+    expect(limiter.keys).toEqual([]);
+  });
+
   it('rejects a malformed JSON body', async () => {
     const res = await app.request(
       '/api/outfit',
@@ -184,6 +190,12 @@ describe('POST /api/remove-background', () => {
   it('is rate limited', async () => {
     const res = await remove({ image: photo }, testEnv({ LIMITER: rateLimiter(false) }));
     expect(res.status).toBe(429);
+  });
+
+  it('limits per path and client IP', async () => {
+    const limiter = rateLimiter(true);
+    await remove({ image: photo }, testEnv({ IMAGES: fakeImages().binding, LIMITER: limiter }));
+    expect(limiter.keys).toEqual(['/api/remove-background:203.0.113.7']);
   });
 });
 

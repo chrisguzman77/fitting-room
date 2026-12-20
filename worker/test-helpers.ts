@@ -2,8 +2,16 @@ import type { Bindings } from './index';
 
 // Fake Cloudflare bindings so tests can call the Hono app directly in Node.
 
-export function rateLimiter(success: boolean): RateLimit {
-  return { limit: async () => ({ success }) };
+// Also records the key of every limit() call, so tests can check what the Worker rate limits by.
+export function rateLimiter(success: boolean): RateLimit & { keys: string[] } {
+  const keys: string[] = [];
+  return {
+    keys,
+    limit: async (options) => {
+      keys.push(options.key);
+      return { success };
+    },
+  };
 }
 
 export function testEnv(overrides: Partial<Bindings> = {}): Bindings {
