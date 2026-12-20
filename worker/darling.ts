@@ -11,6 +11,8 @@ const SLOTS: Record<Mode, Slot[]> = {
   dress: ['dress', 'shoes'],
 };
 const MAX_ITEMS = 300;
+// Real ids are short. Clipping one would break id matching, so longer ids are dropped instead.
+const MAX_ID_LENGTH = 100;
 
 export interface StylistItem {
   id: string;
@@ -67,13 +69,13 @@ export function cleanCloset(closet: unknown[]): StylistItem[] {
   return closet
     .filter(
       (item): item is Data & { id: string; category: string } =>
-        isData(item) && typeof item.id === 'string' && typeof item.category === 'string',
+        isData(item) && typeof item.id === 'string' && item.id.length <= MAX_ID_LENGTH && typeof item.category === 'string',
     )
     .slice(0, MAX_ITEMS)
     .map((item) => ({
       id: item.id,
       name: clip(item.name, 80),
-      category: item.category,
+      category: clip(item.category, 40),
       color: clip(item.color, 40),
       warmth: clip(item.warmth, 20),
       tags: stringList(item.tags, 10, 40),
@@ -147,7 +149,7 @@ export function buildPrompt({ closet, request, occasion, aesthetic, weather, for
       : 'No forecast was provided. Only use weather the user described or picked; never invent a forecast.',
   );
 
-  const previous = Array.isArray(avoid) ? avoid.filter(Array.isArray).slice(-5) : [];
+  const previous = Array.isArray(avoid) ? avoid.filter(Array.isArray).slice(-5).map((entry) => stringList(entry, 6, 44)) : [];
   if (previous.length > 0) {
     lines.push(
       `Combinations already suggested (pick a noticeably different one if the wardrobe allows, keeping the same requirements): ${JSON.stringify(previous)}`,

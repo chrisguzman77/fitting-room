@@ -26,6 +26,18 @@ describe('cleanCloset', () => {
     expect(cleaned).toEqual([{ id: 't1', name: 'Pink Tee', category: 'top', color: 'pink', warmth: 'light', tags: ['cute'] }]);
   });
 
+  it('drops items whose id is over 100 characters', () => {
+    const cleaned = cleanCloset([
+      { id: 'a'.repeat(101), category: 'top' },
+      { id: 'b'.repeat(100), category: 'top' },
+    ]);
+    expect(cleaned.map((c) => c.id)).toEqual(['b'.repeat(100)]);
+  });
+
+  it('clips category to 40 characters', () => {
+    expect(cleanCloset([{ id: 't1', category: 'c'.repeat(60) }])[0].category).toBe('c'.repeat(40));
+  });
+
   it('caps the closet at 300 items', () => {
     const big = Array.from({ length: 301 }, (_, i) => ({ id: `t${i}`, category: 'top' }));
     expect(cleanCloset(big)).toHaveLength(300);
@@ -93,6 +105,12 @@ describe('buildPrompt', () => {
     expect(prompt).toContain("Today's date: 2026-12-20.");
     expect(prompt).toContain('Forecast for 2026-12-24: high 72°F, low 50°F, 30% chance of rain.');
     expect(prompt).toContain(JSON.stringify([item('t1', 'top')]));
+  });
+
+  it('bounds each avoided combination to 300 characters', () => {
+    const prompt = buildPrompt({ closet: [], request: 'Class', avoid: [['Z'.repeat(10000)]] });
+    expect(prompt.match(/Z/g)?.length ?? 0).toBeLessThanOrEqual(300);
+    expect(prompt).toContain('Combinations already suggested');
   });
 
   it('tells Darling not to invent a forecast when there is none', () => {
