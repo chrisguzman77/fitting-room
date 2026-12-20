@@ -23,7 +23,7 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 ### 👚 My Closet
 - Add clothing with a photo, a name, a color, a category and a fabric weight (lightweight, medium or heavyweight).
 - Browse by **Tops, Bottoms, Dresses or Shoes**, or search by name, color or category.
-- **Background removal** (via remove.bg) turns each photo into a clean cut-out. If removal fails or isn't set up, you can try again or keep the original photo.
+- **Background removal** (via Cloudflare Images) turns each photo into a clean cut-out. If removal fails, you can try again or keep the original photo.
 - Remove pieces you no longer wear.
 
 ### ✨ Style Me
@@ -79,90 +79,70 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 | **Frontend** | React 19, Vite, JavaScript, CSS |
 | **On-device storage** | IndexedDB (via `idb-keyval`) |
 | **PWA** | `vite-plugin-pwa` (web app manifest + auto-updating service worker) |
-| **Backend** | Node.js, Express 5 |
-| **AI stylist** | Google Gemini (`@google/genai`) |
-| **Background removal** | remove.bg API |
+| **Backend** | Cloudflare Workers, Hono, TypeScript |
+| **AI stylist** | Google Gemini (REST API) |
+| **Background removal** | Cloudflare Images (`segment: "foreground"`) |
 | **Weather** | Open-Meteo forecast API + browser Geolocation |
-| **Hosting** | Railway (separate web and API services) |
+| **Hosting** | Cloudflare Workers: one Worker serves the app and the API |
+| **Tests** | Vitest |
 
 ### Deployment
 
-Both halves run on Railway as separate services:
-
-| Service | URL |
-|---|---|
-| Web (client) | [outfit-darling.us](https://outfit-darling.us) · [outfit-darling-web-production.up.railway.app](https://outfit-darling-web-production.up.railway.app/) |
-| API (server) | `https://outfit-darling-api-production.up.railway.app` |
+One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. Cloudflare builds and deploys it from GitHub on every push to `main` (build command `npm run build`, deploy command `npx wrangler deploy`).
 
 ---
 
 ## ✦ Getting started
 
 ### What you'll need
-- **Node.js** 20.19+ or 22.12+ (required by Vite)
+- **Node.js** 22.19 or later
 - **npm**
-- Optional API keys:
-  - a **Google Gemini API key** for Ask Darling
-  - a **[remove.bg](https://www.remove.bg/api) API key** for background removal
+- A free **Cloudflare account**: background removal uses the real Cloudflare Images, even in development
+- Optional: a free-tier **Google Gemini API key** for Ask Darling
 
-Weather forecasts use Open-Meteo, which needs no key. Without the optional keys, the rest of the app still works: Ask Darling shows a setup message, and uploads let you keep the original photo.
+Weather forecasts use Open-Meteo, which needs no key. Without a Gemini key the rest of the app still works, and Ask Darling shows a setup message.
 
-### 1. Clone the repo
+### 1. Clone and install
 
 ```bash
-git clone https://github.com/mini-tinfish/fitting-room.git
+git clone https://github.com/chrisguzman77/fitting-room.git
 cd fitting-room
+npm install
 ```
 
-### 2. Start the server
+### 2. Add your keys and sign in to Cloudflare
 
 ```bash
-cd server
-npm install
-cp .env.example .env   # then fill in your own values
-npm run dev            # http://localhost:5000
+cp .dev.vars.example .dev.vars   # then paste your Gemini key after GEMINI_API_KEY=
+npx wrangler login
 ```
 
-### 3. Start the client
-
-In a second terminal:
+### 3. Run it
 
 ```bash
-cd client
-npm install
-npm run dev            # http://localhost:5173
+npm run dev   # http://localhost:5173 — the app and the API together
 ```
 
-The client calls the server at `http://localhost:5000` by default. To point it somewhere else, copy `client/.env.example` to `client/.env` and change `VITE_API_URL`.
+### Settings
 
-### Environment variables
-
-**`server/.env`**
-
-| Variable | Required? | What it does |
+| Setting | Where | What it does |
 |---|---|---|
-| `PORT` | Optional | Server port. Defaults to `5000`. |
-| `GEMINI_API_KEY` | For Ask Darling | Your Google Gemini API key. |
-| `GEMINI_MODEL` | Optional | Use a different Gemini model without changing code. |
-| `REMOVE_BG_API_KEY` | For background removal | Your remove.bg API key. |
-| `CORS_ORIGINS` | Optional | Extra browser origins allowed to call the API, comma-separated (for example, a phone testing over your local network). |
+| `GEMINI_API_KEY` | `.dev.vars` locally; `npx wrangler secret put GEMINI_API_KEY` in production | Your Google Gemini API key, for Ask Darling. |
+| `GEMINI_MODEL` | `vars` in `wrangler.jsonc` | Which Gemini model Ask Darling uses. |
 
-**`client/.env`**
+> 🔒 Keep secrets in `.dev.vars` (Git ignores it) or in Worker secrets. Never put them in `wrangler.jsonc` or the React code.
 
-| Variable | Required? | What it does |
-|---|---|---|
-| `VITE_API_URL` | Optional | Where the client sends API requests. Defaults to `http://localhost:5000`. |
+### Scripts
 
-> 🔒 API keys belong only in `server/.env`, which Git ignores. Never put secrets in `client/.env`: anything starting with `VITE_` is visible in the browser.
-
-### Other scripts
-
-| Where | Command | What it does |
-|---|---|---|
-| `client/` | `npm run build` | Production build into `client/dist` |
-| `client/` | `npm run preview` | Serve the production build locally |
-| `client/` | `npm run lint` | Run ESLint |
-| `server/` | `npm start` | Start the server without file watching |
+| Command | What it does |
+|---|---|
+| `npm run dev` | Run the app and the API locally |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serve the production build locally in the Workers runtime |
+| `npm run deploy` | Build and deploy to Cloudflare from your machine |
+| `npm test` | Run the Worker tests |
+| `npm run typecheck` | Type-check the Worker |
+| `npm run lint` | Run ESLint on the app |
 
 ---
 
