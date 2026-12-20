@@ -51,6 +51,9 @@ app.use(
 // Every /api route except sign-in and the health check needs a signed-in user.
 app.use('/api/*', requireUser);
 
+// Sign-up and sign-in count per IP (there's no account yet), which slows account-making by script.
+app.use('/api/auth/register/*', rateLimit);
+app.use('/api/auth/login/*', rateLimit);
 app.route('/api', auth);
 
 app.get('/api/health', (c) => c.json({ status: 'ok', message: 'The Fitting Room backend is running!' }));
