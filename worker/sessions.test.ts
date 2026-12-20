@@ -26,6 +26,10 @@ describe('requiring sign-in', () => {
     ['POST', '/api/remove-background'],
     ['GET', '/api/weather?lat=1&lon=2'],
     ['GET', '/api/nope'],
+    // Only /api/health itself and paths under /api/auth/ are open.
+    ['GET', '/api/auth'],
+    ['GET', '/api/authx'],
+    ['GET', '/api/health/'],
   ];
 
   it.each(locked)('%s %s answers 401 without a session', async (method, path) => {

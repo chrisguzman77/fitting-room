@@ -8,7 +8,9 @@ const MAX_NAME_LENGTH = 40
 const REFRESH_MS = 4 * 60 * 1000
 const CANCELLED = 'Face ID was cancelled.'
 const GETTING_READY = 'Getting ready. Please tap again.'
+const NOT_FETCHED = { options: null, error: null }
 const BAD_NAME = 'Please enter a name (up to 40 characters).'
+const NO_CONNECTION = "Can't reach Outfit Darling. Check your connection and try again."
 
 function messageFor(error) {
   if (error?.name === 'NotAllowedError') return CANCELLED
@@ -16,10 +18,17 @@ function messageFor(error) {
   return "Face ID sign-in didn't work. Please try again."
 }
 
+// Tapped before the challenge arrived. If fetching it failed, say why.
+function notReadyMessage(prefetchError) {
+  if (!prefetchError) return GETTING_READY
+  return prefetchError.fromServer ? prefetchError.message : NO_CONNECTION
+}
+
 // Safari opens Face ID only directly on a tap, so each one-time challenge is fetched before the tap.
-// It's refreshed every 4 minutes while `active`, and refetched with `refresh` after a failed attempt.
+// It's refreshed every 4 minutes while `active`, whenever the app comes back on screen (phones pause
+// timers in the background), and with `refresh` after a failed attempt.
 function usePrefetchedOptions(load, active) {
-  const [options, setOptions] = useState(null)
+  const [prefetch, setPrefetch] = useState(NOT_FETCHED)
   const [round, setRound] = useState(0)
 
   useEffect(() => {
@@ -27,29 +36,37 @@ function usePrefetchedOptions(load, active) {
     let cancelled = false
     const fetchOptions = () =>
       load().then(
-        (fresh) => {
-          if (!cancelled) setOptions(fresh)
+        (options) => {
+          if (!cancelled) setPrefetch({ options, error: null })
         },
-        () => {
-          if (!cancelled) setOptions(null)
+        (error) => {
+          if (!cancelled) setPrefetch({ options: null, error })
         },
       )
+    // The challenge kept while the app was in the background may have expired.
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') return
+      setPrefetch(NOT_FETCHED)
+      fetchOptions()
+    }
     fetchOptions()
     const timer = setInterval(fetchOptions, REFRESH_MS)
+    document.addEventListener('visibilitychange', onShow)
     return () => {
       cancelled = true
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', onShow)
       // A challenge kept while the other view shows may expire, so fetch a fresh one on return.
-      setOptions(null)
+      setPrefetch(NOT_FETCHED)
     }
   }, [load, active, round])
 
   const refresh = useCallback(() => {
-    setOptions(null)
+    setPrefetch(NOT_FETCHED)
     setRound((value) => value + 1)
   }, [])
 
-  return [options, refresh]
+  return [prefetch.options, prefetch.error, refresh]
 }
 
 export default function WelcomeScreen({ onSignedIn }) {
@@ -57,13 +74,13 @@ export default function WelcomeScreen({ onSignedIn }) {
   const [name, setName] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const [signInOptions, refreshSignIn] = usePrefetchedOptions(getSignInOptions, !creating)
-  const [signUpOptions, refreshSignUp] = usePrefetchedOptions(getSignUpOptions, creating)
+  const [signInOptions, signInError, refreshSignIn] = usePrefetchedOptions(getSignInOptions, !creating)
+  const [signUpOptions, signUpError, refreshSignUp] = usePrefetchedOptions(getSignUpOptions, creating)
 
   // Face ID must open within the tap, so nothing is awaited before signIn / createAccount.
   async function handleSignIn() {
     if (!signInOptions) {
-      setMessage(GETTING_READY)
+      setMessage(notReadyMessage(signInError))
       refreshSignIn()
       return
     }
@@ -86,7 +103,7 @@ export default function WelcomeScreen({ onSignedIn }) {
       return
     }
     if (!signUpOptions) {
-      setMessage(GETTING_READY)
+      setMessage(notReadyMessage(signUpError))
       refreshSignUp()
       return
     }

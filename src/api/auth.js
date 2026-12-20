@@ -1,11 +1,17 @@
 import { sendSignal, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import { API_URL } from './config';
 
-// Who is signed in on this device. 'offline' covers no connection and any server trouble,
-// so the app can still open with what's saved on the phone.
+// The app waits for this answer before it opens, so a weak signal mustn't leave it blank for long.
+const ME_TIMEOUT_MS = 5000;
+
+// Who is signed in on this device. 'offline' covers no connection, a slow answer and any server
+// trouble, so the app can still open with what's saved on the phone.
 export async function getMe() {
   try {
-    const response = await fetch(`${API_URL}/api/me`, { credentials: 'same-origin' });
+    const response = await fetch(`${API_URL}/api/me`, {
+      credentials: 'same-origin',
+      signal: AbortSignal.timeout(ME_TIMEOUT_MS),
+    });
     if (response.status === 401) return { status: 'signed-out' };
     if (!response.ok) return { status: 'offline' };
     const { user } = await response.json();
@@ -70,8 +76,12 @@ export async function signOut() {
 
 export async function deleteAccount(user) {
   const response = await fetch(`${API_URL}/api/me`, { method: 'DELETE', credentials: 'same-origin' });
-  // A 401 means the account or this session is already gone, which is what was asked for.
-  if (!response.ok && response.status !== 401) throw new Error('Could not delete your account. Please try again.');
+  // A 401 means only that this device's session ended, say after signing out in another tab. The account
+  // may still exist, so keep its passkey and ask the person to sign in again.
+  if (response.status === 401) {
+    throw Object.assign(new Error('Please sign in again to delete your account.'), { signedOut: true });
+  }
+  if (!response.ok) throw new Error('Could not delete your account. Please try again.');
   // Tell the phone this account has no passkeys left, so it removes them.
   await quietly(
     sendSignal({ signalName: 'allAcceptedCredentials', rpID: location.hostname, userID: user.id, allAcceptedCredentialIDs: [] }),

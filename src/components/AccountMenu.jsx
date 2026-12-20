@@ -33,8 +33,8 @@ export default function AccountMenu({ user, onSignedOut }) {
     try {
       await deleteAccount(user)
       onSignedOut()
-    } catch {
-      setMessage('Could not delete your account. Please try again.')
+    } catch (error) {
+      setMessage(error.signedOut ? error.message : 'Could not delete your account. Please try again.')
       setBusy(false)
     }
   }

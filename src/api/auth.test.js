@@ -41,6 +41,18 @@ describe('getMe', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(500, { error: 'Something went wrong.' })));
     expect(await getMe()).toEqual({ status: 'offline' });
   });
+
+  it('gives up after 5 seconds and is offline, so a weak signal never leaves the app blank', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const fetchMock = vi.fn(async () => {
+      throw new DOMException('The operation timed out.', 'TimeoutError');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect(await getMe()).toEqual({ status: 'offline' });
+    expect(timeout).toHaveBeenCalledWith(5000);
+    expect(fetchMock.mock.calls[0][1].signal).toBe(timeout.mock.results[0].value);
+  });
 });
 
 describe('createAccount', () => {
@@ -117,6 +129,14 @@ describe('deleteAccount', () => {
       userID: 'u1',
       allAcceptedCredentialIDs: [],
     });
+  });
+
+  it('asks the person to sign in again on a 401, and keeps the passkey: the account may still exist', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(401, { error: 'Please sign in.' })));
+    const failure = await deleteAccount({ id: 'u1', name: 'Ana' }).catch((error) => error);
+    expect(failure.message).toBe('Please sign in again to delete your account.');
+    expect(failure.signedOut).toBe(true);
+    expect(sendSignal).not.toHaveBeenCalled();
   });
 
   it('throws, and sends no signal, when the server could not delete', async () => {
