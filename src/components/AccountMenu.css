@@ -18,6 +18,13 @@
   cursor: pointer;
 }
 
+/* On phones the title fills the header's width, so the button gets its own strip above it. */
+@media (max-width: 768px) {
+  .app-header:has(.account-button) {
+    padding-top: 40px;
+  }
+}
+
 .account-text {
   margin: 0;
   color: var(--plum);

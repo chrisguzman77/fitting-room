@@ -39,6 +39,8 @@ function usePrefetchedOptions(load, active) {
     return () => {
       cancelled = true
       clearInterval(timer)
+      // A challenge kept while the other view shows may expire, so fetch a fresh one on return.
+      setOptions(null)
     }
   }, [load, active, round])
 
