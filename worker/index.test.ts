@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index';
-import { postJson, testEnv } from './test-helpers';
+import { postJson, rateLimiter, testEnv } from './test-helpers';
 
 describe('worker app', () => {
   it('reports health', async () => {
@@ -42,5 +42,87 @@ describe('POST /api/outfit', () => {
     const res = await app.request('/api/outfit', postJson({ closet, mode: 'separates' }), testEnv());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ type: 'separates', top: closet[0], bottom: closet[1], dress: null, shoes: closet[2] });
+  });
+});
+
+describe('POST /api/recommend-outfit', () => {
+  const closet = [
+    { id: 't1', category: 'top', name: 'Pink Tee', image: 'data:image/png;base64,AAAA' },
+    { id: 'b1', category: 'bottom', name: 'Jeans' },
+    { id: 's1', category: 'shoes', name: 'Sneakers' },
+  ];
+  const ask = (body: object, env = testEnv()) => app.request('/api/recommend-outfit', postJson(body), env);
+  const geminiSays = (answer: object | string) =>
+    vi.fn(async () =>
+      Response.json({
+        candidates: [{ content: { parts: [{ text: typeof answer === 'string' ? answer : JSON.stringify(answer) }] } }],
+      }),
+    );
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('needs closet items', async () => {
+    const res = await ask({ closet: [], request: 'brunch' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Closet items are required.' });
+  });
+
+  it('needs items with an id and a category', async () => {
+    const res = await ask({ closet: [{ name: 'mystery' }], request: 'brunch' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Closet items need an id and a category.' });
+  });
+
+  it('needs something to style for', async () => {
+    const res = await ask({ closet, request: '   ' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Tell Darling what you need help with.' });
+  });
+
+  it('explains when no Gemini key is set', async () => {
+    const res = await ask({ closet, request: 'brunch' }, testEnv({ GEMINI_API_KEY: undefined }));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error: "Ask Darling isn't set up yet: add GEMINI_API_KEY to .dev.vars (local) or as a Worker secret (production).",
+    });
+  });
+
+  it('is rate limited', async () => {
+    const res = await ask({ closet, request: 'brunch' }, testEnv({ LIMITER: rateLimiter(false) }));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'Too many requests. Please wait a minute and try again.', retryable: true });
+  });
+
+  it('keeps only pieces from the closet and never sends photos to Gemini', async () => {
+    const fetchMock = geminiSays({
+      mode: 'separates', top: 't1', bottom: 'b1', shoes: 'made-up', accessories: [],
+      explanation: 'Cute!', stylingTips: [], limitations: [], missingPieces: [], meetsRequest: true, understood: {},
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await ask({ closet, request: 'brunch' });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { limitations: string[] };
+    expect(body).toMatchObject({ top: 't1', bottom: 'b1', shoes: null, meetsRequest: false, selectedItemIds: ['t1', 'b1'] });
+    expect(body.limitations).toContain("Darling mentioned a piece that isn't in your closet, so it was left out.");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.body as string).not.toContain('data:image');
+  });
+
+  it('reports an answer that is not JSON', async () => {
+    vi.stubGlobal('fetch', geminiSays('oops'));
+    const res = await ask({ closet, request: 'brunch' });
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'Darling sent back an answer we could not read. Please try again.' });
+  });
+
+  it('reports a Gemini failure', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('down', { status: 500 })));
+    const res = await ask({ closet, request: 'brunch' });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Darling could not put an outfit together right now. Please try again.' });
   });
 });

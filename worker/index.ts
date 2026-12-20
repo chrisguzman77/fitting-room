@@ -1,6 +1,8 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { pickOutfit, type ClosetItem } from './outfitPicker';
+import { buildPrompt, cleanCloset, responseSchema, validateRecommendation } from './darling';
+import { GeminiAnswerError, generateJson } from './gemini';
 
 // Everything the Worker gets from Cloudflare (see wrangler.jsonc). GEMINI_API_KEY is a secret:
 // `.dev.vars` locally, `npx wrangler secret put GEMINI_API_KEY` in production.
@@ -24,6 +26,17 @@ async function readJson(req: { json(): Promise<unknown> }): Promise<Record<strin
   return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
 }
 
+// Best effort only: Cloudflare counts per location, and enforcement on the Free plan is unconfirmed.
+// Real protection arrives with sign-in in phase 2.
+const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
+  const { success } = await c.env.LIMITER.limit({ key: `${c.req.path}:${ip}` });
+  if (!success) {
+    return c.json({ error: 'Too many requests. Please wait a minute and try again.', retryable: true }, 429);
+  }
+  await next();
+};
+
 app.use(
   '/api/*',
   bodyLimit({
@@ -45,6 +58,50 @@ app.post('/api/outfit', async (c) => {
 
   const items = closet.filter((item): item is ClosetItem => typeof item === 'object' && item !== null);
   return c.json(pickOutfit(items, aesthetic, weather, mode));
+});
+
+// Ask Darling: turn the user's own words into an outfit from their saved closet.
+app.post('/api/recommend-outfit', rateLimit, async (c) => {
+  const { closet, request, occasion, aesthetic, weather, forecast, today, avoid } = await readJson(c.req);
+
+  if (!Array.isArray(closet) || closet.length === 0) {
+    return c.json({ error: 'Closet items are required.' }, 400);
+  }
+
+  const items = cleanCloset(closet);
+  if (items.length === 0) {
+    return c.json({ error: 'Closet items need an id and a category.' }, 400);
+  }
+
+  const hasRequest = [request, occasion, aesthetic].some((value) => typeof value === 'string' && value.trim());
+  if (!hasRequest) {
+    return c.json({ error: 'Tell Darling what you need help with.' }, 400);
+  }
+
+  if (!c.env.GEMINI_API_KEY) {
+    return c.json(
+      { error: "Ask Darling isn't set up yet: add GEMINI_API_KEY to .dev.vars (local) or as a Worker secret (production)." },
+      503,
+    );
+  }
+
+  try {
+    const answer = await generateJson({
+      apiKey: c.env.GEMINI_API_KEY,
+      model: c.env.GEMINI_MODEL,
+      prompt: buildPrompt({ closet: items, request, occasion, aesthetic, weather, forecast, today, avoid }),
+      responseSchema,
+      // A little more variety when the user asks to "Try Another".
+      temperature: Array.isArray(avoid) && avoid.length > 0 ? 1 : 0.7,
+    });
+    return c.json(validateRecommendation(answer, items));
+  } catch (error) {
+    if (error instanceof GeminiAnswerError) {
+      return c.json({ error: 'Darling sent back an answer we could not read. Please try again.' }, 502);
+    }
+    console.error('Gemini API Error:', error);
+    return c.json({ error: 'Darling could not put an outfit together right now. Please try again.' }, 500);
+  }
 });
 
 app.notFound((c) => c.json({ error: 'Not found.' }, 404));
