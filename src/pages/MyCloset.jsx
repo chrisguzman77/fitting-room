@@ -120,8 +120,9 @@ async function handlePhotoUpload(event) {
     return
   }
 
-  if (file.size > 5 * 1024 * 1024) {
-    setUploadError('Please choose an image under 5 MB.')
+  // Phone photos are shrunk before upload, so only truly huge files are turned away.
+  if (file.size > 20 * 1024 * 1024) {
+    setUploadError('Please choose an image under 20 MB.')
     return
   }
 

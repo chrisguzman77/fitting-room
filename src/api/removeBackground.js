@@ -1,7 +1,7 @@
 import { API_URL } from './config';
 
 // Shrink a photo before sending it, so the upload stays quick.
-// This copy only goes to the server; the transparent PNG that comes back is what gets saved.
+// This copy only goes to the server; the transparent cut-out that comes back is what gets saved.
 function resizeImage(file, maxSize = 1000) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -26,7 +26,7 @@ function resizeImage(file, maxSize = 1000) {
   });
 }
 
-// Send a clothing photo to /api/remove-background and get back a transparent PNG data URL.
+// Send a clothing photo to /api/remove-background and get back a transparent WebP data URL.
 // Errors carry `retryable` so the closet popup knows whether to offer "Try Again".
 export async function removeBackground(file) {
   let dataUrl;
@@ -48,7 +48,7 @@ export async function removeBackground(file) {
   }
 
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || typeof data.image !== 'string' || !data.image.startsWith('data:image/png')) {
+  if (!response.ok || typeof data.image !== 'string' || !/^data:image\/(png|webp);base64,/.test(data.image)) {
     throw Object.assign(new Error(data.error || 'Background removal failed.'), { retryable: data.retryable !== false });
   }
   return data.image;
