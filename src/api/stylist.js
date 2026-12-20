@@ -1,4 +1,4 @@
-import { API_URL } from './config';
+import { apiFetch } from './config';
 import { OUTFIT_MODES, normalizeOutfit } from '../outfit';
 
 // Only the info Darling needs: never the photos (they're large and private).
@@ -11,7 +11,7 @@ function lightCloset(closet) {
 export async function getOutfitRecommendation({ closet, request, occasion, aesthetic, weather, forecast, today, avoid }) {
   let response;
   try {
-    response = await fetch(`${API_URL}/api/recommend-outfit`, {
+    response = await apiFetch('/api/recommend-outfit', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

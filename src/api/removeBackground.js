@@ -1,4 +1,4 @@
-import { API_URL } from './config';
+import { apiFetch } from './config';
 
 // Shrink a photo before sending it, so the upload stays quick.
 // This copy only goes to the server; the transparent cut-out that comes back is what gets saved.
@@ -38,7 +38,7 @@ export async function removeBackground(file) {
 
   let response;
   try {
-    response = await fetch(`${API_URL}/api/remove-background`, {
+    response = await apiFetch('/api/remove-background', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ image: dataUrl }),
