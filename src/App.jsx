@@ -12,7 +12,9 @@ import {
   removePlan,
   saveLook,
   updatePlan,
+  updateItem,
 } from './closetStore'
+import { cropToClothing, needsCrop } from './cropToClothing'
 import { normalizeOutfit } from './outfit'
 import './App.css'
 import fittingRoomTitle from './assets/branding/fitting-room-title.png'
@@ -50,6 +52,26 @@ function PageTitle({ eyebrow, src, alt }) {
   )
 }
 
+// Photos saved before cropping existed still have empty edges around the clothing. Crop each one once,
+// one at a time, and show it as it finishes. A photo that can't be cropped is tried again next time.
+async function cropOlderPhotos(items, isCancelled, setCloset) {
+  for (const item of items.filter(needsCrop)) {
+    if (isCancelled()) return
+    let image
+    try {
+      image = await cropToClothing(item.image)
+    } catch {
+      continue
+    }
+    if (isCancelled()) return
+    // null means she deleted it meanwhile, so there's nothing to show.
+    const updated = await updateItem(item.id, { image, cropped: true }).catch(() => null)
+    if (updated && !isCancelled()) {
+      setCloset((previous) => previous.map((piece) => (piece.id === updated.id ? updated : piece)))
+    }
+  }
+}
+
 function App() {
   const [activeTab, setActiveTab] = useState('closet')
   const [closet, setCloset] = useState([])
@@ -70,6 +92,7 @@ function App() {
         setCloset(items)
         setLooks(savedLooks)
         setPlans(savedPlans)
+        cropOlderPhotos(items, isCancelled, setCloset)
       })
       .catch(() => {
         if (!isCancelled()) setClosetError('Could not load your saved clothes.')

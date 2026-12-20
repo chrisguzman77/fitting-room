@@ -453,31 +453,33 @@ with
         setCloset(items)
         setLooks(savedLooks)
         setPlans(savedPlans)
-        cropOlderPhotos(items, isCancelled)
+        cropOlderPhotos(items, isCancelled, setCloset)
 ```
 
-3. **The pass.** Add this function directly after `fetchCloset`:
+3. **The pass.** Add this module-level function directly above `function App() {`.
+   - It lives outside the component and gets `setCloset` as an argument.
+   - Inside the component, `fetchCloset` would then use another function from the component, and `react-hooks/exhaustive-deps` would warn that the mount effect is missing `fetchCloset`.
 
 ```js
-  // Photos saved before cropping existed still have empty edges around the clothing. Crop each one once,
-  // one at a time, and show it as it finishes. A photo that can't be cropped is tried again next time.
-  async function cropOlderPhotos(items, isCancelled) {
-    for (const item of items.filter(needsCrop)) {
-      if (isCancelled()) return
-      let image
-      try {
-        image = await cropToClothing(item.image)
-      } catch {
-        continue
-      }
-      if (isCancelled()) return
-      // null means she deleted it meanwhile, so there's nothing to show.
-      const updated = await updateItem(item.id, { image, cropped: true }).catch(() => null)
-      if (updated && !isCancelled()) {
-        setCloset((previous) => previous.map((piece) => (piece.id === updated.id ? updated : piece)))
-      }
+// Photos saved before cropping existed still have empty edges around the clothing. Crop each one once,
+// one at a time, and show it as it finishes. A photo that can't be cropped is tried again next time.
+async function cropOlderPhotos(items, isCancelled, setCloset) {
+  for (const item of items.filter(needsCrop)) {
+    if (isCancelled()) return
+    let image
+    try {
+      image = await cropToClothing(item.image)
+    } catch {
+      continue
+    }
+    if (isCancelled()) return
+    // null means she deleted it meanwhile, so there's nothing to show.
+    const updated = await updateItem(item.id, { image, cropped: true }).catch(() => null)
+    if (updated && !isCancelled()) {
+      setCloset((previous) => previous.map((piece) => (piece.id === updated.id ? updated : piece)))
     }
   }
+}
 ```
 
 - [ ] **Step 3: Run every check**

@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import './MyCloset.css'
 import { addItem, removeItem } from '../closetStore'
 import { removeBackground } from '../api/removeBackground'
+import { cropToClothing } from '../cropToClothing'
 import { CloseIcon, WindowControls } from '../components/WindowControls'
 import removeButtonImage from '../assets/buttons/remove-button.png'
 import uploadButtonImage from '../assets/buttons/upload_button.png'
@@ -30,6 +31,7 @@ const emptyItem = {
   warmth: 'medium',
   image: '',
   backgroundRemoved: false,
+  cropped: false,
 }
 
 // status: 'idle' | 'processing' | 'done' | 'failed' | 'original' (user chose to keep the original)
@@ -84,13 +86,22 @@ async function runBackgroundRemoval(file) {
   const request = ++photoRequest.current
 
   // Nothing can be saved until the user has a processed image or picks the original.
-  setNewItem((previous) => ({ ...previous, image: '', backgroundRemoved: false }))
+  setNewItem((previous) => ({ ...previous, image: '', backgroundRemoved: false, cropped: false }))
   setPhoto((previous) => ({ ...previous, status: 'processing', error: '' }))
 
   try {
-    const image = await removeBackground(file)
+    const cutOut = await removeBackground(file)
+    // Close the borders in on the clothing, so it looks bigger in its box.
+    let image = cutOut
+    let cropped = false
+    try {
+      image = await cropToClothing(cutOut)
+      cropped = true
+    } catch {
+      // Keep the whole cut-out; the app crops it the next time it opens.
+    }
     if (request !== photoRequest.current) return
-    setNewItem((previous) => ({ ...previous, image, backgroundRemoved: true }))
+    setNewItem((previous) => ({ ...previous, image, backgroundRemoved: true, cropped }))
     setPhoto((previous) => ({ ...previous, status: 'done' }))
   } catch (error) {
     if (request !== photoRequest.current) return
@@ -105,7 +116,7 @@ async function runBackgroundRemoval(file) {
 
 function keepOriginalPhoto() {
   photoRequest.current++
-  setNewItem((previous) => ({ ...previous, image: photo.original, backgroundRemoved: false }))
+  setNewItem((previous) => ({ ...previous, image: photo.original, backgroundRemoved: false, cropped: false }))
   setPhoto((previous) => ({ ...previous, status: 'original' }))
 }
 
@@ -173,6 +184,8 @@ async function handleSaveClothing(event) {
     image: newItem.image,
     // false = the user chose to keep the original photo. Older items don't have this field.
     backgroundRemoved: newItem.backgroundRemoved,
+    // true once the photo is cropped to the clothing. Older items don't have this field.
+    cropped: newItem.cropped,
   }
 
   setSaving(true)
