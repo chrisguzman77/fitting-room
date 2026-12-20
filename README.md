@@ -78,6 +78,7 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 |---|---|
 | **Frontend** | React 19, Vite, JavaScript, CSS |
 | **On-device storage** | IndexedDB (via `idb-keyval`) |
+| **Accounts** | Face ID sign-in with passkeys (SimpleWebAuthn), stored in Cloudflare D1 |
 | **PWA** | `vite-plugin-pwa` (web app manifest + auto-updating service worker) |
 | **Backend** | Cloudflare Workers, Hono, TypeScript |
 | **AI stylist** | Google Gemini (REST API) |
@@ -88,13 +89,14 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 
 ### Deployment
 
-One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. It lives at **https://outfitdarling.com** only. The domain is registered with Cloudflare on the same account, and the `workers.dev` address is turned off (`routes` and `workers_dev` in `wrangler.jsonc`). Once Workers Builds is connected (step 3 below), every push to `main` is built and deployed automatically.
+One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. It lives at **https://outfitdarling.com** only. The domain is registered with Cloudflare on the same account, and the `workers.dev` address is turned off (`routes` and `workers_dev` in `wrangler.jsonc`). Accounts, passkeys and sign-in sessions live in a Cloudflare D1 database, `outfit-darling`. Once Workers Builds is connected (step 4 below), every push to `main` is built and deployed automatically.
 
 First deploy:
 
-1. Run `npx wrangler login`, then `npm run deploy`. Deploying connects `outfitdarling.com` and sets up its HTTPS certificate, which can take a few minutes the first time.
-2. Run `npx wrangler secret put GEMINI_API_KEY` and paste the key.
-3. In the Cloudflare dashboard, open the Worker, go to Settings → Builds, and connect the GitHub repo with branch `main`, build command `npm run build` and deploy command `npx wrangler deploy`.
+1. Run `npx wrangler login`, then `npx wrangler d1 create outfit-darling`, and put the `database_id` it prints into `wrangler.jsonc`. This is already done for outfitdarling.com.
+2. Run `npm run deploy`. It builds the app, adds any new database tables on Cloudflare (asking you to confirm them), and deploys. Deploying connects `outfitdarling.com` and sets up its HTTPS certificate, which can take a few minutes the first time.
+3. Run `npx wrangler secret put GEMINI_API_KEY` and paste the key.
+4. In the Cloudflare dashboard, open the Worker, go to Settings → Builds, and connect the GitHub repo with branch `main`, build command `npm run build` and deploy command `npx wrangler d1 migrations apply outfit-darling --remote --config wrangler.jsonc && npx wrangler deploy`.
 
 ---
 
@@ -126,8 +128,10 @@ npx wrangler login
 ### 3. Run it
 
 ```bash
-npm run dev   # http://localhost:5173 — the app and the API together
+npm run dev   # http://localhost:5173 — sets up the local database, then runs the app and the API together
 ```
+
+Face ID sign-in needs `localhost` or https. On a phone, use https://outfitdarling.com: a Wi-Fi address such as http://192.168.1.99:5173 opens the app but can't sign in.
 
 ### Settings
 
@@ -142,10 +146,10 @@ npm run dev   # http://localhost:5173 — the app and the API together
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Run the app and the API locally |
+| `npm run dev` | Set up the local database, then run the app and the API locally |
 | `npm run build` | Production build into `dist/` |
 | `npm run preview` | Serve the production build locally in the Workers runtime |
-| `npm run deploy` | Build and deploy to Cloudflare from your machine |
+| `npm run deploy` | Build, add any new database tables on Cloudflare, and deploy from your machine |
 | `npm test` | Run the Worker tests |
 | `npm run typecheck` | Type-check the Worker |
 | `npm run lint` | Run ESLint on the app |

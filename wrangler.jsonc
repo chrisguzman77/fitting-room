@@ -19,6 +19,16 @@
   "ratelimits": [
     { "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
   ],
+  // Accounts, passkeys and sign-in sessions. The tables come from migrations/, applied by
+  // `npm run dev` (a local copy) and `npm run deploy` (on Cloudflare).
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "outfit-darling",
+      "database_id": "05aa4c1d-2904-4562-bf1e-c56f47477415",
+      "migrations_dir": "migrations"
+    }
+  ],
   "vars": { "GEMINI_MODEL": "gemini-3.8-flash" },
   "observability": { "enabled": true }
 }

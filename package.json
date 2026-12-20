@@ -7,10 +7,10 @@
     "node": ">=22.19.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "wrangler d1 migrations apply outfit-darling --local --config wrangler.jsonc && vite",
     "build": "vite build",
     "preview": "vite preview",
-    "deploy": "vite build && wrangler deploy",
+    "deploy": "vite build && wrangler d1 migrations apply outfit-darling --remote --config wrangler.jsonc && wrangler deploy",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."

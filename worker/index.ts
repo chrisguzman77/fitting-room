@@ -11,6 +11,8 @@ import { ForecastUnavailableError, getForecast } from './weather';
 export interface Bindings {
   IMAGES: ImagesBinding;
   LIMITER: RateLimit;
+  // Accounts, passkeys and sign-in sessions (tables in migrations/).
+  DB: D1Database;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL: string;
 }

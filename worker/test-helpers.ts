@@ -1,4 +1,5 @@
 import type { Bindings } from './index';
+import { createTestDb } from './test-d1';
 
 // Fake Cloudflare bindings so tests can call the Hono app directly in Node.
 
@@ -20,6 +21,7 @@ export function testEnv(overrides: Partial<Bindings> = {}): Bindings {
     LIMITER: rateLimiter(true),
     GEMINI_API_KEY: 'test-key',
     GEMINI_MODEL: 'gemini-test',
+    DB: createTestDb(),
     ...overrides,
   };
 }
