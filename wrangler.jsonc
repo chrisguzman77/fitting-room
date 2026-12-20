@@ -4,6 +4,10 @@
   "main": "./worker/index.ts",
   "compatibility_date": "2026-12-20",
   "upload_source_maps": true,
+  // The app lives at one address only: the phone keeps a separate closet for each address.
+  // Deploying creates the domain's DNS record and HTTPS certificate.
+  "routes": [{ "pattern": "outfitdarling.com", "custom_domain": true }],
+  "workers_dev": false,
   "assets": {
     // Unknown paths get index.html, so the React app handles them.
     "not_found_handling": "single-page-application",

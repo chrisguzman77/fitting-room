@@ -88,11 +88,11 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 
 ### Deployment
 
-One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. Once Workers Builds is connected (step 3 below), every push to `main` is built and deployed automatically.
+One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. It lives at **https://outfitdarling.com** only. The domain is registered with Cloudflare on the same account, and the `workers.dev` address is turned off (`routes` and `workers_dev` in `wrangler.jsonc`). Once Workers Builds is connected (step 3 below), every push to `main` is built and deployed automatically.
 
 First deploy:
 
-1. Run `npx wrangler login`, then `npm run deploy`. Wrangler prints the `https://outfit-darling.<your-subdomain>.workers.dev` address.
+1. Run `npx wrangler login`, then `npm run deploy`. Deploying connects `outfitdarling.com` and sets up its HTTPS certificate, which can take a few minutes the first time.
 2. Run `npx wrangler secret put GEMINI_API_KEY` and paste the key.
 3. In the Cloudflare dashboard, open the Worker, go to Settings → Builds, and connect the GitHub repo with branch `main`, build command `npm run build` and deploy command `npx wrangler deploy`.
 
