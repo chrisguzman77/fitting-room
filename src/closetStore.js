@@ -21,6 +21,20 @@ export async function addItem(item) {
   return newItem;
 }
 
+// Change some fields of one item. Returns the updated item, or null if it no longer exists.
+// The id never changes.
+export async function updateItem(id, changes) {
+  let updated = null;
+  await update(KEY, (closet = []) =>
+    closet.map((item) => {
+      if (item.id !== id) return item;
+      updated = { ...item, ...changes, id };
+      return updated;
+    })
+  );
+  return updated;
+}
+
 // Remove one item by its id.
 export async function removeItem(id) {
   await update(KEY, (closet = []) => closet.filter((item) => item.id !== id));
