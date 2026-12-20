@@ -1,7 +1,29 @@
+import { createHash } from 'node:crypto';
 import type { Bindings } from './index';
-import { createTestDb } from './test-d1';
+import { createTestDb, type TestDb } from './test-d1';
 
 // Fake Cloudflare bindings so tests can call the Hono app directly in Node.
+
+// Every test env starts with one signed-in user. Requests send SIGNED_IN to act as them.
+export const TEST_USER = { id: 'user-test', name: 'Test' };
+export const TEST_SESSION_TOKEN = 'test-session-token';
+export const SIGNED_IN = { Cookie: `session=${TEST_SESSION_TOKEN}` };
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+
+export type TestEnv = Bindings & { DB: TestDb };
+
+// Save a user with a session whose cookie value is `token`.
+export function addSignedInUser(
+  db: TestDb,
+  user: { id: string; name: string } = TEST_USER,
+  token = TEST_SESSION_TOKEN,
+  expiresAt = Date.now() + YEAR_MS,
+): void {
+  db.sqlite.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)').run(user.id, user.name, Date.now());
+  db.sqlite
+    .prepare('INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)')
+    .run(createHash('sha256').update(token).digest('hex'), user.id, expiresAt, Date.now());
+}
 
 // Also records the key of every limit() call, so tests can check what the Worker rate limits by.
 export function rateLimiter(success: boolean): RateLimit & { keys: string[] } {
@@ -15,21 +37,23 @@ export function rateLimiter(success: boolean): RateLimit & { keys: string[] } {
   };
 }
 
-export function testEnv(overrides: Partial<Bindings> = {}): Bindings {
+export function testEnv(overrides: Partial<Bindings> = {}): TestEnv {
+  const DB = createTestDb();
+  addSignedInUser(DB);
   return {
     IMAGES: {} as ImagesBinding,
     LIMITER: rateLimiter(true),
     GEMINI_API_KEY: 'test-key',
     GEMINI_MODEL: 'gemini-test',
-    DB: createTestDb(),
+    DB,
     ...overrides,
-  };
+  } as TestEnv;
 }
 
 export function postJson(body: unknown): RequestInit {
   return {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.7' },
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.7', ...SIGNED_IN },
     body: JSON.stringify(body),
   };
 }

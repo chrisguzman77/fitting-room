@@ -5,6 +5,9 @@ import { buildPrompt, cleanCloset, responseSchema, validateRecommendation } from
 import { GeminiAnswerError, generateJson } from './gemini';
 import { describeFailure, isImageDataUrl, removeBackground } from './backgroundRemoval';
 import { ForecastUnavailableError, getForecast } from './weather';
+import auth from './auth';
+import { readJson } from './readJson';
+import { requireUser, type SessionUser } from './sessions';
 
 // Everything the Worker gets from Cloudflare (see wrangler.jsonc). GEMINI_API_KEY is a secret:
 // `.dev.vars` locally, `npx wrangler secret put GEMINI_API_KEY` in production.
@@ -17,26 +20,20 @@ export interface Bindings {
   GEMINI_MODEL: string;
 }
 
-export type AppEnv = { Bindings: Bindings };
+// `user` is set by requireUser on every route that needs a signed-in user.
+export type AppEnv = { Bindings: Bindings; Variables: { user?: SessionUser } };
 
 // Same cap the Express server had. A resized clothing photo is well under 1 MB.
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 
 const app = new Hono<AppEnv>();
 
-// Parse a JSON body. Anything that isn't a JSON object becomes {}, so each route's checks reject it.
-// Bodies not sent as application/json are ignored, so a cross-site "simple" POST can't spend our quota.
-async function readJson(req: { header(name: string): string | undefined; json(): Promise<unknown> }): Promise<Record<string, unknown>> {
-  if (!req.header('Content-Type')?.toLowerCase().startsWith('application/json')) return {};
-  const body: unknown = await req.json().catch(() => null);
-  return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
-}
-
 // Best effort only: Cloudflare counts per location, and enforcement on the Free plan is unconfirmed.
-// Real protection arrives with sign-in in phase 2.
+// Signed-in routes count per account. Sign-in routes have no account yet, so they count per IP.
 const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
-  const { success } = await c.env.LIMITER.limit({ key: `${c.req.path}:${ip}` });
+  const user = c.get('user');
+  const key = user ? `${c.req.path}:user:${user.id}` : `${c.req.path}:${c.req.header('CF-Connecting-IP') ?? 'unknown'}`;
+  const { success } = await c.env.LIMITER.limit({ key });
   if (!success) {
     return c.json({ error: 'Too many requests. Please wait a minute and try again.', retryable: true }, 429);
   }
@@ -50,6 +47,11 @@ app.use(
     onError: (c) => c.json({ error: 'That upload is too large.', retryable: false }, 413),
   }),
 );
+
+// Every /api route except sign-in and the health check needs a signed-in user.
+app.use('/api/*', requireUser);
+
+app.route('/api', auth);
 
 app.get('/api/health', (c) => c.json({ status: 'ok', message: 'The Fitting Room backend is running!' }));
 

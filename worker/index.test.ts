@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from './index';
-import { fakeImages, postJson, rateLimiter, testEnv } from './test-helpers';
+import { fakeImages, postJson, rateLimiter, SIGNED_IN, testEnv } from './test-helpers';
 
 describe('worker app', () => {
   it('reports health', async () => {
@@ -10,7 +10,7 @@ describe('worker app', () => {
   });
 
   it('answers unknown API paths with a JSON 404', async () => {
-    const res = await app.request('/api/nope', {}, testEnv());
+    const res = await app.request('/api/nope', { headers: SIGNED_IN }, testEnv());
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Not found.' });
   });
@@ -18,7 +18,7 @@ describe('worker app', () => {
   it('refuses bodies over 15 MB', async () => {
     const res = await app.request(
       '/api/outfit',
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(15 * 1024 * 1024 + 1) },
+      { method: 'POST', headers: { 'Content-Type': 'application/json', ...SIGNED_IN }, body: 'x'.repeat(15 * 1024 * 1024 + 1) },
       testEnv(),
     );
     expect(res.status).toBe(413);
@@ -53,7 +53,7 @@ describe('POST /api/outfit', () => {
   it('rejects a malformed JSON body', async () => {
     const res = await app.request(
       '/api/outfit',
-      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{not json' },
+      { method: 'POST', headers: { 'Content-Type': 'application/json', ...SIGNED_IN }, body: '{not json' },
       testEnv(),
     );
     expect(res.status).toBe(400);
@@ -157,7 +157,7 @@ describe('POST /api/remove-background', () => {
     const images = fakeImages();
     const res = await app.request(
       '/api/remove-background',
-      { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ image: photo }) },
+      { method: 'POST', headers: { 'Content-Type': 'text/plain', ...SIGNED_IN }, body: JSON.stringify({ image: photo }) },
       testEnv({ IMAGES: images.binding }),
     );
     expect(res.status).toBe(400);
@@ -192,10 +192,10 @@ describe('POST /api/remove-background', () => {
     expect(res.status).toBe(429);
   });
 
-  it('limits per path and client IP', async () => {
+  it('limits per path and account', async () => {
     const limiter = rateLimiter(true);
     await remove({ image: photo }, testEnv({ IMAGES: fakeImages().binding, LIMITER: limiter }));
-    expect(limiter.keys).toEqual(['/api/remove-background:203.0.113.7']);
+    expect(limiter.keys).toEqual(['/api/remove-background:user:user-test']);
   });
 });
 
@@ -217,7 +217,7 @@ describe('GET /api/weather', () => {
   });
 
   it('needs a location', async () => {
-    const res = await app.request('/api/weather?lat=40.7', {}, testEnv());
+    const res = await app.request('/api/weather?lat=40.7', { headers: SIGNED_IN }, testEnv());
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Please send lat and lon.' });
   });
@@ -226,7 +226,7 @@ describe('GET /api/weather', () => {
     const fetchMock = vi.fn(async () => openMeteo(72));
     vi.stubGlobal('fetch', fetchMock);
 
-    const res = await app.request('/api/weather?lat=40.71&lon=-74.01&date=2026-12-24', {}, testEnv());
+    const res = await app.request('/api/weather?lat=40.71&lon=-74.01&date=2026-12-24', { headers: SIGNED_IN }, testEnv());
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ date: '2026-12-24', high: 72, low: 50, rainChance: 30, weather: 'mild' });
@@ -247,7 +247,7 @@ describe('GET /api/weather', () => {
     const fetchMock = vi.fn(async () => openMeteo(85));
     vi.stubGlobal('fetch', fetchMock);
 
-    const res = await app.request('/api/weather?lat=1&lon=2', {}, testEnv());
+    const res = await app.request('/api/weather?lat=1&lon=2', { headers: SIGNED_IN }, testEnv());
 
     expect(((await res.json()) as { weather: string }).weather).toBe('hot');
     const url = requestedUrl(fetchMock);
@@ -257,7 +257,7 @@ describe('GET /api/weather', () => {
 
   it('explains when Open-Meteo has no forecast', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('out of range', { status: 400 })));
-    const res = await app.request('/api/weather?lat=1&lon=2&date=2027-06-01', {}, testEnv());
+    const res = await app.request('/api/weather?lat=1&lon=2&date=2027-06-01', { headers: SIGNED_IN }, testEnv());
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'Could not get the weather. Forecasts only go about 2 weeks ahead.' });
   });
