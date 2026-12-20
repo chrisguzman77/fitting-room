@@ -88,7 +88,13 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 
 ### Deployment
 
-One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. Cloudflare builds and deploys it from GitHub on every push to `main` (build command `npm run build`, deploy command `npx wrangler deploy`).
+One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. Once Workers Builds is connected (step 3 below), every push to `main` is built and deployed automatically.
+
+First deploy:
+
+1. Run `npx wrangler login`, then `npm run deploy`. Wrangler prints the `https://outfit-darling.<your-subdomain>.workers.dev` address.
+2. Run `npx wrangler secret put GEMINI_API_KEY` and paste the key.
+3. In the Cloudflare dashboard, open the Worker, go to Settings → Builds, and connect the GitHub repo with branch `main`, build command `npm run build` and deploy command `npx wrangler deploy`.
 
 ---
 
@@ -127,7 +133,7 @@ npm run dev   # http://localhost:5173 — the app and the API together
 
 | Setting | Where | What it does |
 |---|---|---|
-| `GEMINI_API_KEY` | `.dev.vars` locally; `npx wrangler secret put GEMINI_API_KEY` in production | Your Google Gemini API key, for Ask Darling. |
+| `GEMINI_API_KEY` | `.dev.vars` locally; `npx wrangler secret put GEMINI_API_KEY` in production | Your Google Gemini API key, for Ask Darling. Use a key from a Google AI Studio project with billing turned off, so the free tier's limits cap any cost. |
 | `GEMINI_MODEL` | `vars` in `wrangler.jsonc` | Which Gemini model Ask Darling uses. |
 
 > 🔒 Keep secrets in `.dev.vars` (Git ignores it) or in Worker secrets. Never put them in `wrangler.jsonc` or the React code.
