@@ -43,6 +43,16 @@ describe('POST /api/outfit', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ type: 'separates', top: closet[0], bottom: closet[1], dress: null, shoes: closet[2] });
   });
+
+  it('rejects a malformed JSON body', async () => {
+    const res = await app.request(
+      '/api/outfit',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{not json' },
+      testEnv(),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please send a closet with at least one item.' });
+  });
 });
 
 describe('POST /api/recommend-outfit', () => {
@@ -135,6 +145,18 @@ describe('POST /api/remove-background', () => {
     const res = await remove({ image: 'hello' });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Please send an image as a data URL.', retryable: false });
+  });
+
+  it('ignores a body that was not sent as JSON', async () => {
+    const images = fakeImages();
+    const res = await app.request(
+      '/api/remove-background',
+      { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ image: photo }) },
+      testEnv({ IMAGES: images.binding }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please send an image as a data URL.', retryable: false });
+    expect(images.calls).toHaveLength(0);
   });
 
   it('returns the cut-out', async () => {
