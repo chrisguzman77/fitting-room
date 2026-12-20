@@ -39,6 +39,7 @@
   padding: 14px 24px;
   background: #fce4ee;
   border-bottom: 2px solid var(--border);
+  position: relative;
 }
 
 /* Flowers on both sides of the title. Same width on each side keeps the title centered;
