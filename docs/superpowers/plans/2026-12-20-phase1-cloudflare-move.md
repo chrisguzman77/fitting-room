@@ -29,7 +29,7 @@
   - `compatibility_date` is `"2026-12-20"`.
   - The Gemini model comes only from `vars.GEMINI_MODEL` in `wrangler.jsonc` (`"gemini-3.8-flash"`).
 - **Secrets:** `.dev.vars` holds secrets locally and is never committed.
-- **Commit messages:** every one ends with a blank line followed by `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- **Commit messages:** every one ends with a blank line followed by a `Co-Authored-By: Claude <model> <noreply@anthropic.com>` line naming the model that wrote the commit (the commit steps below show `Claude Opus 5.5`; a subagent uses the line its own harness gives it).
 
 ## File map
 
