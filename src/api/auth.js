@@ -1,4 +1,5 @@
 import { sendSignal, startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { forgetMoveOwner } from '../moveLocalCloset';
 import { API_URL } from './config';
 
 // The app waits for this answer before it opens, so a weak signal mustn't leave it blank for long.
@@ -82,6 +83,8 @@ export async function deleteAccount(user) {
     throw Object.assign(new Error('Please sign in again to delete your account.'), { signedOut: true });
   }
   if (!response.ok) throw new Error('Could not delete your account. Please try again.');
+  // What is left of the phone's closet from before can now move into the next account made here.
+  await quietly(forgetMoveOwner(user.id));
   // Tell the phone this account has no passkeys left, so it removes them.
   await quietly(
     sendSignal({ signalName: 'allAcceptedCredentials', rpID: location.hostname, userID: user.id, allAcceptedCredentialIDs: [] }),

@@ -1,10 +1,11 @@
 
 import { useRef, useState } from 'react'
 import './MyCloset.css'
-import { addItem, removeItem } from '../closetStore'
+import { addItem, pendingId, removeItem } from '../closetStore'
 import { removeBackground } from '../api/removeBackground'
 import { cropToClothing } from '../cropToClothing'
 import { CloseIcon, WindowControls } from '../components/WindowControls'
+import RetroModal from '../components/RetroModal'
 import removeButtonImage from '../assets/buttons/remove-button.png'
 import uploadButtonImage from '../assets/buttons/upload_button.png'
 import addClothingButtonImage from '../assets/buttons/add_clothing_button.png'
@@ -54,12 +55,16 @@ const [showUpload, setShowUpload] = useState(false)
 const [uploadError, setUploadError] = useState('')
 const [saving, setSaving] = useState(false)
 const [removingId, setRemovingId] = useState(null)
+// The piece waiting on the "are you sure?" pop-up.
+const [confirmItem, setConfirmItem] = useState(null)
 const [closetError, setClosetError] = useState('')
 
 const [newItem, setNewItem] = useState(emptyItem)
 const [photo, setPhoto] = useState(emptyPhoto)
 // Bumped for every new attempt so a slow, older result can't replace a newer photo.
 const photoRequest = useRef(0)
+// The id of the item being saved, kept until it is saved so a retry doesn't make a second one.
+const pendingItem = useRef({})
 
 const filteredClothes = clothes.filter((item) => {
   const matchesCategory =
@@ -173,7 +178,6 @@ async function handleSaveClothing(event) {
     return
   }
 
-  // addItem() assigns the id, so none is set here.
   const item = {
     name: newItem.name.trim(),
     category: newItem.category,
@@ -188,6 +192,7 @@ async function handleSaveClothing(event) {
     // true once the photo is cropped to the clothing. Older items don't have this field.
     cropped: newItem.cropped,
   }
+  item.id = pendingId(pendingItem.current, item, 'item')
 
   setSaving(true)
   setUploadError('')
@@ -202,6 +207,7 @@ async function handleSaveClothing(event) {
     setSaving(false)
   }
 
+  pendingItem.current.id = null
   setClothes((previous) => [...previous, savedItem])
 
   setSearch('')
@@ -213,6 +219,18 @@ async function handleSaveClothing(event) {
   setPhoto(emptyPhoto)
 }
 
+function openRemoveConfirm(item) {
+  setClosetError('')
+  setConfirmItem(item)
+}
+
+function closeRemoveConfirm() {
+  // Stay open while the removal is running.
+  if (removingId) return
+  setConfirmItem(null)
+  setClosetError('')
+}
+
 async function handleRemove(id) {
   if (removingId) return
 
@@ -222,6 +240,7 @@ async function handleRemove(id) {
   try {
     await removeItem(id)
     setClothes((previous) => previous.filter((item) => item.id !== id))
+    setConfirmItem(null)
   } catch {
     setClosetError('Could not remove this item. Please try again.')
   } finally {
@@ -305,26 +324,14 @@ async function handleRemove(id) {
               <button
                 className="clothing-remove-btn"
                 type="button"
-                onClick={() => handleRemove(item.id)}
-                disabled={removingId !== null}
-                aria-busy={removingId === item.id}
-                aria-label={
-                  removingId === item.id
-                    ? `Removing ${item.name || item.category}…`
-                    : `Remove ${item.name || item.category}`
-                }
+                onClick={() => openRemoveConfirm(item)}
+                aria-label={`Remove ${item.name || item.category}`}
               >
                 <img src={removeButtonImage} alt="" />
               </button>
             </div>
           ))}
         </div>
-
-        {closetError && (
-          <p className="closet-upload-error" role="alert">
-            {closetError}
-          </p>
-        )}
 
         {filteredClothes.length === 0 && (
           <p className="closet-empty">
@@ -334,7 +341,46 @@ async function handleRemove(id) {
           </p>
         )}
       </div>
-      
+
+      {confirmItem && (
+        <RetroModal title="♡ Remove this piece?" onClose={closeRemoveConfirm}>
+          <div className="od-form">
+            <div className="closet-confirm-photo">
+              {confirmItem.image ? (
+                <img src={confirmItem.image} alt="" />
+              ) : (
+                <span aria-hidden="true">👗</span>
+              )}
+            </div>
+            <p className="od-field-hint">
+              <strong>{confirmItem.name || confirmItem.category}</strong> leaves your closet for good. Saved looks
+              and plans that use it will show it as removed.
+            </p>
+            {closetError && (
+              <p className="od-error" role="alert">
+                {closetError}
+              </p>
+            )}
+            <button
+              type="button"
+              className="od-primary-btn"
+              disabled={removingId !== null}
+              onClick={() => handleRemove(confirmItem.id)}
+            >
+              {removingId !== null ? 'Removing…' : 'Yes, remove'}
+            </button>
+            <button
+              type="button"
+              className="od-secondary-btn"
+              disabled={removingId !== null}
+              onClick={closeRemoveConfirm}
+            >
+              Keep it
+            </button>
+          </div>
+        </RetroModal>
+      )}
+
 {showUpload && (
   <div className="closet-modal-overlay">
     <div

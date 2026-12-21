@@ -423,53 +423,6 @@
   font-size: 0.72rem;
 }
 
-/* Date + "Use forecast" stay on one row: the date input gives up width first. */
-.dr-forecast {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.dr-forecast > .od-chip {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.dr-date-input {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 6px 8px;
-  background: #fff;
-  border: 1px solid #dec5d1;
-  border-radius: 8px;
-  color: var(--plum);
-  font: inherit;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-}
-
-.dr-forecast-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px 5px 10px;
-  background: #fff;
-  border: 1px solid #e2c5d4;
-  border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-}
-
-.dr-forecast-chip button {
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 1rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
 /* Ask Darling: 800x366 PNG, drawing in rows 55-277. Same crop and size as Save/Plan. */
 .dr-ask-btn {
   align-self: center;

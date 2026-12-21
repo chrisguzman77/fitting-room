@@ -8,9 +8,13 @@ import { createTestDb, type TestDb } from './test-d1';
 export const TEST_USER = { id: 'user-test', name: 'Test' };
 export const TEST_SESSION_TOKEN = 'test-session-token';
 export const SIGNED_IN = { Cookie: `session=${TEST_SESSION_TOKEN}` };
+// csrf() wants form posts and body-less writes to come from the app's own address.
+export const SAME_ORIGIN = { Origin: 'http://localhost' };
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
-export type TestEnv = Bindings & { DB: TestDb };
+export type FakeKv = KVNamespace & { entries: Map<string, { value: Uint8Array; metadata: unknown }> };
+
+export type TestEnv = Bindings & { DB: TestDb; PHOTOS: FakeKv };
 
 // Save a user with a session whose cookie value is `token`.
 export function addSignedInUser(
@@ -37,12 +41,33 @@ export function rateLimiter(success: boolean): RateLimit & { keys: string[] } {
   };
 }
 
+// A stand-in for a KV namespace, kept in a Map. getWithMetadata hands back a stream, as the Worker asks for.
+export function fakeKv(): FakeKv {
+  const entries: FakeKv['entries'] = new Map();
+  const kv = {
+    entries,
+    async put(key: string, value: BodyInit, options?: { metadata?: unknown }) {
+      entries.set(key, { value: new Uint8Array(await new Response(value).arrayBuffer()), metadata: options?.metadata ?? null });
+    },
+    async getWithMetadata(key: string) {
+      const entry = entries.get(key);
+      return { value: entry ? new Response(entry.value).body : null, metadata: entry?.metadata ?? null, cacheStatus: null };
+    },
+    async delete(key: string) {
+      entries.delete(key);
+    },
+  };
+  return kv as unknown as FakeKv;
+}
+
 export function testEnv(overrides: Partial<Bindings> = {}): TestEnv {
   const DB = createTestDb();
   addSignedInUser(DB);
   return {
     IMAGES: {} as ImagesBinding,
     LIMITER: rateLimiter(true),
+    WRITE_LIMITER: rateLimiter(true),
+    PHOTOS: fakeKv(),
     GEMINI_API_KEY: 'test-key',
     GEMINI_MODEL: 'gemini-test',
     DB,

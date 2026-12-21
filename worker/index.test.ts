@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import app from './index';
-import { fakeImages, postJson, rateLimiter, SIGNED_IN, testEnv } from './test-helpers';
+import { app } from './index';
+import { fakeImages, postJson, rateLimiter, SAME_ORIGIN, SIGNED_IN, testEnv } from './test-helpers';
 
 describe('worker app', () => {
   it('reports health', async () => {
@@ -248,7 +248,7 @@ describe('POST /api/remove-background', () => {
     const images = fakeImages();
     const res = await app.request(
       '/api/remove-background',
-      { method: 'POST', headers: { 'Content-Type': 'text/plain', ...SIGNED_IN }, body: JSON.stringify({ image: photo }) },
+      { method: 'POST', headers: { 'Content-Type': 'text/plain', ...SIGNED_IN, ...SAME_ORIGIN }, body: JSON.stringify({ image: photo }) },
       testEnv({ IMAGES: images.binding }),
     );
     expect(res.status).toBe(400);
@@ -298,6 +298,7 @@ describe('GET /api/weather', () => {
         temperature_2m_max: [high],
         temperature_2m_min: [50],
         precipitation_probability_max: [30],
+        weather_code: [3],
       },
     });
   const requestedUrl = (fetchMock: ReturnType<typeof vi.fn>) =>
@@ -320,13 +321,13 @@ describe('GET /api/weather', () => {
     const res = await app.request('/api/weather?lat=40.71&lon=-74.01&date=2026-12-24', { headers: SIGNED_IN }, testEnv());
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ date: '2026-12-24', high: 72, low: 50, rainChance: 30, weather: 'mild' });
+    expect(await res.json()).toEqual({ date: '2026-12-24', high: 72, low: 50, rainChance: 30, weather: 'mild', condition: 'cloudy' });
     const url = requestedUrl(fetchMock);
     expect(url.origin + url.pathname).toBe('https://api.open-meteo.com/v1/forecast');
     expect(Object.fromEntries(url.searchParams)).toEqual({
       latitude: '40.71',
       longitude: '-74.01',
-      daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+      daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code',
       temperature_unit: 'fahrenheit',
       timezone: 'auto',
       start_date: '2026-12-24',
@@ -382,6 +383,66 @@ describe('GET /api/weather', () => {
   it('explains when Open-Meteo has no forecast', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('out of range', { status: 400 })));
     const res = await app.request('/api/weather?lat=1&lon=2&date=2027-06-01', { headers: SIGNED_IN }, testEnv());
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: 'Could not get the weather. Forecasts only go about 2 weeks ahead.' });
+  });
+});
+
+describe('GET /api/weather/week', () => {
+  const week = () =>
+    Response.json({
+      daily: {
+        time: ['2026-12-20', '2026-12-21'],
+        temperature_2m_max: [58, null],
+        temperature_2m_min: [42, null],
+        precipitation_probability_max: [20, null],
+        weather_code: [61, null],
+      },
+    });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns the week from one Open-Meteo call, without days that have no forecast', async () => {
+    const fetchMock = vi.fn(async () => week());
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await app.request('/api/weather/week?lat=40.71&lon=-74.01&start=2026-12-20', { headers: SIGNED_IN }, testEnv());
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      days: [{ date: '2026-12-20', high: 58, low: 42, rainChance: 20, weather: 'cold', condition: 'rain' }],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = new URL(String((fetchMock.mock.calls[0] as unknown as [URL])[0]));
+    expect(url.searchParams.get('start_date')).toBe('2026-12-20');
+    expect(url.searchParams.get('end_date')).toBe('2026-12-26');
+  });
+
+  it.each([
+    ['no start', 'lat=1&lon=2'],
+    ['no location', 'start=2026-12-20'],
+    ['a made-up date', 'lat=1&lon=2&start=2026-02-31'],
+    ['a comma list', 'lat=1,2&lon=3&start=2026-12-20'],
+  ])('refuses %s without calling Open-Meteo', async (_name, query) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await app.request(`/api/weather/week?${query}`, { headers: SIGNED_IN }, testEnv());
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rate limits per account', async () => {
+    const LIMITER = rateLimiter(false);
+    const res = await app.request('/api/weather/week?lat=1&lon=2&start=2026-12-20', { headers: SIGNED_IN }, testEnv({ LIMITER }));
+    expect(res.status).toBe(429);
+    expect(LIMITER.keys).toEqual(['/api/weather/week:user:user-test']);
+  });
+
+  it('explains when Open-Meteo has no forecast', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('out of range', { status: 400 })));
+    const res = await app.request('/api/weather/week?lat=1&lon=2&start=2027-06-01', { headers: SIGNED_IN }, testEnv());
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'Could not get the weather. Forecasts only go about 2 weeks ahead.' });
   });

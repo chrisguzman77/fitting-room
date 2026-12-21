@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import PlanOutfitModal from '../components/PlanOutfitModal'
 import RetroModal from '../components/RetroModal'
 import OutfitStrip from '../components/OutfitStrip'
+import { conditionIcon, fetchWeekForecast, forecastErrorMessage } from '../api/weather'
 import { SLOT_LABELS, normalizeOutfit, outfitPieces } from '../outfit'
 import { daysBetween, formatDate, relativeDayLabel, toDateKey, upcomingDays } from '../dates'
 import plusButtonImage from '../assets/buttons/outfit_weekday_plus.png'
@@ -18,6 +19,11 @@ export default function MyWeek({ closet, looks, plans, onAddPlan, onUpdatePlan, 
   const [confirmRemoveId, setConfirmRemoveId] = useState(null)
   const [removingId, setRemovingId] = useState(null)
   const [message, setMessage] = useState('')
+  // The week's forecast: { start, byDate } once fetched. Hiding keeps it, so showing again is instant.
+  const [forecast, setForecast] = useState(null)
+  const [showForecast, setShowForecast] = useState(false)
+  const [loadingForecast, setLoadingForecast] = useState(false)
+  const [forecastError, setForecastError] = useState('')
 
   // Move the window forward if the app stays open past midnight or is reopened on a new day.
   useEffect(() => {
@@ -76,6 +82,32 @@ export default function MyWeek({ closet, looks, plans, onAddPlan, onUpdatePlan, 
     }
   }
 
+  // Hide, or show (fetching only when there's nothing yet or the week now starts on another day).
+  async function toggleForecast() {
+    if (loadingForecast) return
+    setForecastError('')
+    if (showForecast) {
+      setShowForecast(false)
+      return
+    }
+    if (forecast?.start === today) {
+      setShowForecast(true)
+      return
+    }
+    setLoadingForecast(true)
+    try {
+      const fetched = await fetchWeekForecast(today)
+      setForecast({ start: today, byDate: Object.fromEntries(fetched.map((day) => [day.date, day])) })
+      setShowForecast(true)
+    } catch (err) {
+      setForecastError(forecastErrorMessage(err))
+    } finally {
+      setLoadingForecast(false)
+    }
+  }
+
+  const weatherOn = (day) => (showForecast ? forecast?.byDate[day] : undefined)
+
   function jumpTo(day) {
     document.getElementById(`week-day-${day}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -93,9 +125,21 @@ export default function MyWeek({ closet, looks, plans, onAddPlan, onUpdatePlan, 
 
   return (
     <div className="my-week">
+      <div className="week-forecast-row">
+        <button type="button" className="od-chip" onClick={toggleForecast} disabled={loadingForecast} aria-busy={loadingForecast}>
+          {loadingForecast ? 'Checking…' : showForecast ? 'Hide forecast' : '📍 Show forecast'}
+        </button>
+      </div>
+      {forecastError && (
+        <p className="od-error week-forecast-error" role="alert">
+          {forecastError}
+        </p>
+      )}
+
       <div className="week-grid">
         {days.map((day) => {
           const dayPlans = plansOn(day)
+          const weather = weatherOn(day)
           const weekday = formatDate(day, { weekday: 'long' })
           // The card holds two buttons (a button can't sit inside another):
           // the day and date scroll to that day on the corkboard; the plus opens its outfits.
@@ -110,10 +154,17 @@ export default function MyWeek({ closet, looks, plans, onAddPlan, onUpdatePlan, 
                 onClick={() => jumpTo(day)}
                 aria-label={`${formatDate(day, { weekday: 'long', month: 'long', day: 'numeric' })}: ${
                   dayPlans.length ? `${dayPlans.length} planned` : 'nothing planned'
-                }`}
+                }${weather ? `, ${weatherText(weather)}` : ''}`}
               >
                 <span>{formatDate(day, { weekday: 'short' })}</span>
                 <strong>{Number(day.slice(8))}</strong>
+                {weather && (
+                  <span className="day-card-weather" aria-hidden="true">
+                    <span>{conditionIcon(weather.condition)}</span>
+                    <b>{Math.round(weather.high)}°</b>
+                    <em>{Math.round(weather.low)}°</em>
+                  </span>
+                )}
               </button>
               {dayPlans.length > 0 && (
                 <button
@@ -149,6 +200,7 @@ export default function MyWeek({ closet, looks, plans, onAddPlan, onUpdatePlan, 
       <div className="week-board">
         {days.map((day) => {
           const dayPlans = plansOn(day)
+          const weather = weatherOn(day)
           return (
             <section className="week-day" id={`week-day-${day}`} key={day} aria-labelledby={`week-day-title-${day}`}>
               <header className="week-day-header">
@@ -167,6 +219,13 @@ export default function MyWeek({ closet, looks, plans, onAddPlan, onUpdatePlan, 
                   <img src={planNoteImage} alt="" />
                 </button>
               </header>
+
+              {weather && (
+                <p className="week-day-weather">
+                  {conditionIcon(weather.condition)} {Math.round(weather.high)}° / {Math.round(weather.low)}°F
+                  {typeof weather.rainChance === 'number' && ` · ${weather.rainChance}% rain`}
+                </p>
+              )}
 
               {dayPlans.length === 0 ? (
                 <p className="week-day-empty">Nothing planned yet ♡</p>
@@ -310,6 +369,12 @@ export default function MyWeek({ closet, looks, plans, onAddPlan, onUpdatePlan, 
       )}
     </div>
   )
+}
+
+// "58° / 42°F, 20% rain" for the day card's label.
+function weatherText(weather) {
+  const rain = typeof weather.rainChance === 'number' ? `, ${weather.rainChance}% rain` : ''
+  return `${Math.round(weather.high)}° / ${Math.round(weather.low)}°F${rain}`
 }
 
 // One planned outfit, pinned to the corkboard.

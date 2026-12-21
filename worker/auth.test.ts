@@ -10,7 +10,7 @@ vi.mock('@simplewebauthn/server', async (importOriginal) => ({
 }));
 
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
-import app from './index';
+import { app } from './index';
 import { rateLimiter, testEnv, type TestEnv } from './test-helpers';
 
 const NOW = Date.UTC(2026, 11, 20, 12);
