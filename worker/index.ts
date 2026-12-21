@@ -1,5 +1,7 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { csrf } from 'hono/csrf';
+import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { pickOutfit, type ClosetItem } from './outfitPicker';
 import { buildPrompt, cleanCloset, responseSchema, validateRecommendation } from './darling';
@@ -7,6 +9,7 @@ import { GeminiAnswerError, generateJson } from './gemini';
 import { describeFailure, isImageDataUrl, removeBackground } from './backgroundRemoval';
 import { ForecastUnavailableError, getForecast, parseForecastRequest } from './weather';
 import auth from './auth';
+import closet, { emptyPhotoTrash } from './closet';
 import { logError } from './log';
 import { readJson } from './readJson';
 import { requireUser, type SessionUser } from './sessions';
@@ -16,8 +19,12 @@ import { requireUser, type SessionUser } from './sessions';
 export interface Bindings {
   IMAGES: ImagesBinding;
   LIMITER: RateLimit;
-  // Accounts, passkeys and sign-in sessions (tables in migrations/).
+  // Closet writes have their own limiter, so moving a whole closet in doesn't use up the others.
+  WRITE_LIMITER: RateLimit;
+  // Accounts, passkeys, sign-in sessions, and each account's clothes, looks and plans (tables in migrations/).
   DB: D1Database;
+  // Clothing photos, keyed photo/{userId}/{itemId}.
+  PHOTOS: KVNamespace;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL: string;
 }
@@ -29,8 +36,13 @@ export type AppEnv = { Bindings: Bindings; Variables: { user?: SessionUser } };
 const MAX_BODY_BYTES = 1024 * 1024;
 // Only a clothing photo is big: the client sends a 1000 px JPEG, but keep the cap the Express server had.
 const MAX_PHOTO_BODY_BYTES = 15 * 1024 * 1024;
+// A new closet piece: its JSON plus a photo of up to 3 MB.
+const MAX_ITEM_BODY_BYTES = 4 * 1024 * 1024;
 
 const app = new Hono<AppEnv>();
+
+const tooManyRequests = (c: Context) =>
+  c.json({ error: 'Too many requests. Please wait a minute and try again.', retryable: true }, 429);
 
 // Best effort only: Cloudflare counts per location, and enforcement on the Free plan is unconfirmed.
 // Signed-in routes count per account. Sign-in routes have no account yet, so they count per IP.
@@ -38,9 +50,14 @@ const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   const user = c.get('user');
   const key = user ? `${c.req.path}:user:${user.id}` : `${c.req.path}:${c.req.header('CF-Connecting-IP') ?? 'unknown'}`;
   const { success } = await c.env.LIMITER.limit({ key });
-  if (!success) {
-    return c.json({ error: 'Too many requests. Please wait a minute and try again.', retryable: true }, 429);
-  }
+  if (!success) return tooManyRequests(c);
+  await next();
+};
+
+// Closet writes count per account across all of them. Only signed-in routes use it.
+const writeLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const { success } = await c.env.WRITE_LIMITER.limit({ key: `user:${c.get('user')!.id}` });
+  if (!success) return tooManyRequests(c);
   await next();
 };
 
@@ -63,10 +80,15 @@ app.use('/api/*', async (c, next) => {
 // the body limit so a signed-out caller can't make the Worker read a large body.
 app.use('/api/*', requireUser);
 
+// Form posts and body-less writes (which a page on another site could send) must come from this site,
+// checked by Origin or Sec-Fetch-Site. A refusal is a plain 403, passed on by onError.
+app.use('/api/*', csrf());
+
 // Sign-up and sign-in count per IP (there's no account yet), which slows account-making by script.
 // They run before the body limit, which reads a whole chunked body into memory, so a limited caller can't make us hold 1 MB.
 app.use('/api/auth/register/*', rateLimit);
 app.use('/api/auth/login/*', rateLimit);
+app.on(['POST', 'PATCH', 'DELETE'], ['/api/items/*', '/api/looks/*', '/api/plans/*'], writeLimit);
 
 const tooLarge = (c: Context) => c.json({ error: 'That upload is too large.', retryable: false }, 413);
 const smallBody = bodyLimit({
@@ -77,11 +99,18 @@ const photoBody = bodyLimit({
   maxSize: MAX_PHOTO_BODY_BYTES,
   onError: tooLarge,
 });
-app.use('/api/*', (c, next) =>
-  c.req.method === 'POST' && c.req.path === '/api/remove-background' ? photoBody(c, next) : smallBody(c, next),
-);
+const itemBody = bodyLimit({
+  maxSize: MAX_ITEM_BODY_BYTES,
+  onError: tooLarge,
+});
+app.use('/api/*', (c, next) => {
+  if (c.req.method === 'POST' && c.req.path === '/api/remove-background') return photoBody(c, next);
+  if (c.req.method === 'POST' && c.req.path === '/api/items') return itemBody(c, next);
+  return smallBody(c, next);
+});
 
 app.route('/api', auth);
+app.route('/api', closet);
 
 app.get('/api/health', (c) => c.json({ status: 'ok', message: 'The Fitting Room backend is running!' }));
 
@@ -188,8 +217,21 @@ app.get('/api/weather', rateLimit, async (c) => {
 app.notFound((c) => c.json({ error: 'Not found.' }, 404));
 
 app.onError((error, c) => {
+  // csrf() is the only middleware here that refuses with a 403. It answers plain text, and the app reads `error`.
+  if (error instanceof HTTPException && error.status === 403) {
+    return c.json({ error: 'This request came from another site, so it was blocked.' }, 403);
+  }
+  // Any other answer a middleware chose on purpose passes through as it is.
+  if (error instanceof HTTPException) return error.getResponse();
   logError('Unhandled error:', error);
   return c.json({ error: 'Something went wrong.' }, 500);
 });
 
-export default app;
+// The cron in wrangler.jsonc: delete photos left in the trash (see emptyPhotoTrash).
+async function scheduled(_controller: ScheduledController, env: Bindings): Promise<void> {
+  await emptyPhotoTrash(env);
+}
+
+// Tests call the Hono app directly.
+export { app };
+export default { fetch: app.fetch, scheduled } satisfies ExportedHandler<Bindings>;

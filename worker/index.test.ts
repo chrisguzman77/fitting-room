@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import app from './index';
-import { fakeImages, postJson, rateLimiter, SIGNED_IN, testEnv } from './test-helpers';
+import { app } from './index';
+import { fakeImages, postJson, rateLimiter, SAME_ORIGIN, SIGNED_IN, testEnv } from './test-helpers';
 
 describe('worker app', () => {
   it('reports health', async () => {
@@ -248,7 +248,7 @@ describe('POST /api/remove-background', () => {
     const images = fakeImages();
     const res = await app.request(
       '/api/remove-background',
-      { method: 'POST', headers: { 'Content-Type': 'text/plain', ...SIGNED_IN }, body: JSON.stringify({ image: photo }) },
+      { method: 'POST', headers: { 'Content-Type': 'text/plain', ...SIGNED_IN, ...SAME_ORIGIN }, body: JSON.stringify({ image: photo }) },
       testEnv({ IMAGES: images.binding }),
     );
     expect(res.status).toBe(400);

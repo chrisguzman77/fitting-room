@@ -17,9 +17,15 @@
   // Remote so `npm run dev` uses real Cloudflare Images: the offline emulator can't remove backgrounds.
   "images": { "binding": "IMAGES", "remote": true },
   "ratelimits": [
-    { "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+    { "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    // Closet writes (add, change, remove), per account: enough to move a whole closet in a few minutes.
+    { "name": "WRITE_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
   ],
-  // Accounts, passkeys and sign-in sessions. The tables come from migrations/, applied by
+  // Clothing photos (worker/closet.ts). KV, not R2: R2 needs a card on file.
+  "kv_namespaces": [{ "binding": "PHOTOS", "id": "c373afc0f57040ccbf09129a9c6c1686" }],
+  // Every 30 minutes, delete photos left in the trash (a request can delete only about 40).
+  "triggers": { "crons": ["*/30 * * * *"] },
+  // Accounts, passkeys, sign-in sessions, and each account's clothes, looks and plans. The tables come from migrations/, applied by
   // `npm run dev` (a local copy) and `npm run deploy` (on Cloudflare).
   "d1_databases": [
     {
