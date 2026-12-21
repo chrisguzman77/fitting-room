@@ -23,7 +23,13 @@ describe('generateJson', () => {
     expect(init.headers).toMatchObject({ 'Content-Type': 'application/json', 'x-goog-api-key': 'k' });
     expect(JSON.parse(init.body as string)).toEqual({
       contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
-      generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT' }, temperature: 0.7 },
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: { type: 'OBJECT' },
+        temperature: 0.7,
+        maxOutputTokens: 4096,
+        thinkingConfig: { thinkingLevel: 'low' },
+      },
     });
   });
 
@@ -48,5 +54,22 @@ describe('generateJson', () => {
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(GeminiAnswerError);
     expect((error as Error).message).toBe('Gemini returned 429: quota');
+  });
+
+  it('throws GeminiAnswerError when Gemini stops at the token cap', async () => {
+    const truncated = Response.json({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{"a":1}' }] } }] });
+    vi.stubGlobal('fetch', vi.fn(async () => truncated));
+    await expect(generateJson(request)).rejects.toBeInstanceOf(GeminiAnswerError);
+  });
+
+  it('throws GeminiAnswerError when the answer is cut off mid-JSON', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => geminiReply('{"explanation":"Cute out')));
+    await expect(generateJson(request)).rejects.toBeInstanceOf(GeminiAnswerError);
+  });
+
+  it('clips a long upstream error body in the thrown message', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('x'.repeat(5000), { status: 500 })));
+    const error = (await generateJson(request).catch((caught: unknown) => caught)) as Error;
+    expect(error.message).toBe(`Gemini returned 500: ${'x'.repeat(500)}`);
   });
 });

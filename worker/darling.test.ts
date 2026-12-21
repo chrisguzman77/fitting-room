@@ -44,6 +44,57 @@ describe('cleanCloset', () => {
   });
 });
 
+describe('cleanCloset limits', () => {
+  // Shaped like what the app saves: a uuid id, a short name, a color, a warmth and a few tags.
+  const realistic = (i: number) => ({
+    id: `item-${crypto.randomUUID()}`,
+    name: `Vintage Pink Cardigan ${i}`,
+    category: 'top',
+    color: 'dusty rose',
+    warmth: 'medium',
+    tags: ['cozy', 'y2k', 'spring', 'soft'],
+  });
+
+  it('leaves a realistic 300-item closet unchanged and well under the cap', () => {
+    const real = Array.from({ length: 300 }, (_, i) => realistic(i));
+    const cleaned = cleanCloset(real);
+    expect(cleaned).toEqual(real);
+    expect(JSON.stringify(cleaned).length).toBeLessThan(100_000 / 1.3);
+  });
+
+  it('strips control and invisible characters from text fields', () => {
+    const [cleaned] = cleanCloset([
+      { id: 't1', category: 'to\u0001p', name: 'Pink\u0000\u0001\nTee\u200b\u202e', color: 're\td', warmth: 'li\u0007ght', tags: ['a\u0001b'] },
+    ]);
+    expect(cleaned).toEqual({ id: 't1', name: 'Pink Tee', category: 'top', color: 're d', warmth: 'light', tags: ['ab'] });
+  });
+
+  it('drops items whose id has control characters', () => {
+    const cleaned = cleanCloset([{ id: 'a\u0001b', category: 'top' }, { id: 'a\u200bb', category: 'top' }, { id: 'ok', category: 'top' }]);
+    expect(cleaned.map((c) => c.id)).toEqual(['ok']);
+  });
+
+  it('keeps a max-size padded closet under the wardrobe cap, in order', () => {
+    const pad = (n: number) => '\u0001'.repeat(n) + 'z'.repeat(n);
+    const big = Array.from({ length: 300 }, (_, i) => ({
+      id: `${i}`.padEnd(100, 'i'), category: pad(40), name: pad(80), color: pad(40), warmth: pad(20), tags: Array(10).fill(pad(40)),
+    }));
+    const cleaned = cleanCloset(big);
+    expect(JSON.stringify(cleaned).length).toBeLessThanOrEqual(100_000);
+    expect(cleaned.length).toBeLessThan(300);
+    expect(cleaned.map((c) => c.id)).toEqual(big.slice(0, cleaned.length).map((c) => c.id));
+  });
+});
+
+describe('buildPrompt cleaning', () => {
+  it('strips control characters from the request, occasion and avoid entries', () => {
+    const prompt = buildPrompt({ closet: [], request: 'cute\u0001\u0001 day', occasion: 'br\u0000unch', avoid: [['t\u0001 1']] });
+    expect(prompt).not.toMatch(/[\u0000-\u0008]/);
+    expect(prompt).toContain('cute day');
+    expect(prompt).toContain('brunch');
+  });
+});
+
 describe('validateRecommendation', () => {
   it('keeps a complete outfit from the closet', () => {
     const result = validateRecommendation(
