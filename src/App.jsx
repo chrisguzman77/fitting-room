@@ -108,7 +108,10 @@ function App() {
     let askedOnAnswer = false
     function recheck() {
       getMe().then((result) => {
-        if (!cancelled && result.status !== 'offline') setAccount(result)
+        if (cancelled) return
+        if (result.status !== 'offline') setAccount(result)
+        // Still offline: a later answer may check again.
+        else askedOnAnswer = false
       })
     }
     onOnline(() => {
@@ -124,6 +127,13 @@ function App() {
       window.removeEventListener('online', recheck)
     }
   }, [account.status])
+
+  // The next account on this phone starts with an empty dressing room, not the last one's plan.
+  const [seenStatus, setSeenStatus] = useState(account.status)
+  if (seenStatus !== account.status) {
+    setSeenStatus(account.status)
+    if (account.status === 'signed-out') setStyleDraft(emptyDraft)
+  }
 
   // Open the signed-in account's closet (offline: the last account's on this phone), moving the phone's
   // closet from before into it first. openCloset.js decides; this shows what it says.

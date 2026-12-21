@@ -1,7 +1,7 @@
 
 import { useRef, useState } from 'react'
 import './MyCloset.css'
-import { addItem, removeItem } from '../closetStore'
+import { addItem, pendingId, removeItem } from '../closetStore'
 import { removeBackground } from '../api/removeBackground'
 import { cropToClothing } from '../cropToClothing'
 import { CloseIcon, WindowControls } from '../components/WindowControls'
@@ -63,6 +63,8 @@ const [newItem, setNewItem] = useState(emptyItem)
 const [photo, setPhoto] = useState(emptyPhoto)
 // Bumped for every new attempt so a slow, older result can't replace a newer photo.
 const photoRequest = useRef(0)
+// The id of the item being saved, kept until it is saved so a retry doesn't make a second one.
+const pendingItem = useRef({})
 
 const filteredClothes = clothes.filter((item) => {
   const matchesCategory =
@@ -176,7 +178,6 @@ async function handleSaveClothing(event) {
     return
   }
 
-  // addItem() assigns the id, so none is set here.
   const item = {
     name: newItem.name.trim(),
     category: newItem.category,
@@ -191,6 +192,7 @@ async function handleSaveClothing(event) {
     // true once the photo is cropped to the clothing. Older items don't have this field.
     cropped: newItem.cropped,
   }
+  item.id = pendingId(pendingItem.current, item, 'item')
 
   setSaving(true)
   setUploadError('')
@@ -205,6 +207,7 @@ async function handleSaveClothing(event) {
     setSaving(false)
   }
 
+  pendingItem.current.id = null
   setClothes((previous) => [...previous, savedItem])
 
   setSearch('')

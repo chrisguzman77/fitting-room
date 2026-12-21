@@ -84,7 +84,7 @@ export async function deleteAccount(user) {
   }
   if (!response.ok) throw new Error('Could not delete your account. Please try again.');
   // What is left of the phone's closet from before can now move into the next account made here.
-  await quietly(forgetMoveOwner());
+  await quietly(forgetMoveOwner(user.id));
   // Tell the phone this account has no passkeys left, so it removes them.
   await quietly(
     sendSignal({ signalName: 'allAcceptedCredentials', rpID: location.hostname, userID: user.id, allAcceptedCredentialIDs: [] }),

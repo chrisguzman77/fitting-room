@@ -5,6 +5,7 @@ import {
   clearCopy,
   currentOwner,
   getLastUser,
+  pendingId,
   putInCopy,
   readCopy,
   removeItem,
@@ -169,6 +170,13 @@ describe('addItem', () => {
     expect(store.get('closet:u1')).toEqual([saved])
   })
 
+  it('uses the id it is given, so a retry after a lost answer sends the same one', async () => {
+    const fetchMock = server((path, init) => json({ item: JSON.parse(init.body.get('item')) }, 201))
+    await addItem({ ...item, id: 'item-keep' })
+    await addItem({ ...item, id: 'item-keep' })
+    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body.get('item')).id)).toEqual(['item-keep', 'item-keep'])
+  })
+
   it('shrinks a kept original', async () => {
     server((path, init) => json({ item: JSON.parse(init.body.get('item')) }, 201))
     await addItem({ ...item, backgroundRemoved: false })
@@ -224,6 +232,24 @@ describe('looks', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/looks')
     expect(events).toEqual(['server', 'copy'])
     expect(store.get('looks:u1')).toEqual([look])
+  })
+
+  it('saveLook and addPlan use the id they are given', async () => {
+    const fetchMock = server((path, init) => json({ look: JSON.parse(init.body), plan: JSON.parse(init.body) }, 201))
+    expect((await saveLook({ id: 'look-keep', aesthetic: 'cozy' })).id).toBe('look-keep')
+    expect((await addPlan({ id: 'plan-keep', date: '2026-01-01' })).id).toBe('plan-keep')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('pendingId keeps one id until the thing changes or the save worked', () => {
+    const pending = {}
+    const first = pendingId(pending, { name: 'Shirt' }, 'item')
+    expect(first).toMatch(/^item-./)
+    expect(pendingId(pending, { name: 'Shirt' }, 'item')).toBe(first)
+    const changed = pendingId(pending, { name: 'Skirt' }, 'item')
+    expect(changed).not.toBe(first)
+    pending.id = null
+    expect(pendingId(pending, { name: 'Skirt' }, 'item')).not.toBe(changed)
   })
 
   it('saveLook keeps the copy when the server fails', async () => {

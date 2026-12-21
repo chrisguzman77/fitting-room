@@ -26,6 +26,18 @@ function makeId(prefix = 'item') {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+// A save that may be sent again (the answer was lost) must keep one id, or the account gets it twice.
+// A caller holds one `pending` per kind of thing it saves: it gives the same id while the same thing is
+// being saved, a new one when the thing changed, and `pending.id = null` once the save worked.
+export function pendingId(pending, thing, prefix) {
+  const key = JSON.stringify(thing);
+  if (!pending.id || pending.key !== key) {
+    pending.id = makeId(prefix);
+    pending.key = key;
+  }
+  return pending.id;
+}
+
 // Opens this account's copy, and remembers it so the app can open it offline next time.
 export async function setOwner(userId) {
   owner = userId;
@@ -86,7 +98,7 @@ export async function clearCopy(userId) {
 export async function addItem(item) {
   const userId = owner;
   const photo = await preparePhoto(item.image, { transparent: item.backgroundRemoved !== false });
-  const saved = await createItem({ ...item, id: makeId() }, photo);
+  const saved = await createItem({ ...item, id: item.id ?? makeId() }, photo);
   // The copy keeps the photo as uploaded, so this phone shows what the account's other devices get.
   const newItem = { ...saved, image: await blobToDataUrl(photo) };
   await changeCopy(userId, 'closet', (closet) => [...closet, newItem]);
@@ -104,7 +116,7 @@ export async function removeItem(id) {
 
 export async function saveLook(look) {
   const userId = owner;
-  const newLook = await createLook({ ...look, id: makeId('look'), savedAt: new Date().toISOString() });
+  const newLook = await createLook({ ...look, id: look.id ?? makeId('look'), savedAt: new Date().toISOString() });
   await changeCopy(userId, 'looks', (looks) => [...looks, newLook]);
   return newLook;
 }
@@ -121,7 +133,7 @@ export async function removeLook(id) {
 
 export async function addPlan(plan) {
   const userId = owner;
-  const newPlan = await createPlan({ ...plan, id: makeId('plan'), createdAt: new Date().toISOString() });
+  const newPlan = await createPlan({ ...plan, id: plan.id ?? makeId('plan'), createdAt: new Date().toISOString() });
   await changeCopy(userId, 'plans', (plans) => [...plans, newPlan]);
   return newPlan;
 }

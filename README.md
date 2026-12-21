@@ -37,11 +37,11 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 - Not feeling it? Ask for another look.
 
 ### ☁️ Weather-aware styling
-- In Ask Darling, pick a date up to about two weeks ahead and tap **Use forecast**. The app uses your browser location to get that day's high, low and chance of rain from Open-Meteo.
+- On Style Me, open the **forecast** window, pick a date up to about two weeks ahead and tap **📍 Check forecast**. On My Week, tap **📍 Show forecast** for the week. The app uses your browser location to get that day's high, low and chance of rain from Open-Meteo.
 - That forecast then shapes Darling's advice and the Style Me! picker. You can always just describe the weather yourself instead.
 
 ### 📅 My Week
-- A weekly planner for pinning outfits to specific dates, with an occasion and notes.
+- A weekly planner (stored in your account) for pinning outfits to specific dates, with an occasion and notes.
 - Plan from a saved look, or start a new outfit for a chosen day.
 - View, edit, reschedule or remove planned outfits. Plans further out stay saved until you remove them.
 
@@ -51,10 +51,12 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 
 ### 📲 Installable web app (PWA)
 - Outfit Darling can be installed to a phone's home screen or a desktop like a native app, and updates itself when a new version ships.
-- The core app files are cached for offline loading. Your closet, looks and plans are stored on your device in IndexedDB, so they're there without a connection.
+- The core app files are cached for offline loading. Your closet, Lookbook and My Week follow your account: they're stored in Cloudflare D1, with photos in Workers KV. The phone keeps a copy in IndexedDB so you can view them offline, but changes need a connection.
 - Style Me!, Ask Darling, forecasts and background removal all call the server, so they need an internet connection.
 
-> **Note:** There are no accounts. Everything you save lives in the browser on the device you're using, so it doesn't sync between devices.
+> **Note:** Sign in with Face ID and your closet, looks and plans are there on any device you sign in on. The first time someone signs in, the older closet on that phone moves into their account.
+>
+> **Rolling back:** after this release, roll the Worker forward rather than back. An older build would show an empty closet on a phone that has already moved (the data stays safe in D1).
 
 ---
 
@@ -77,7 +79,7 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 | | |
 |---|---|
 | **Frontend** | React 19, Vite, JavaScript, CSS |
-| **On-device storage** | IndexedDB (via `idb-keyval`) |
+| **Storage** | Cloudflare D1 (closet, looks, plans) + Workers KV (photos); IndexedDB (via `idb-keyval`) keeps a copy on the phone |
 | **Accounts** | Face ID sign-in with passkeys (SimpleWebAuthn), stored in Cloudflare D1 |
 | **PWA** | `vite-plugin-pwa` (web app manifest + auto-updating service worker) |
 | **Backend** | Cloudflare Workers, Hono, TypeScript |
@@ -89,7 +91,7 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 
 ### Deployment
 
-One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. It lives at **https://outfitdarling.com** only. The domain is registered with Cloudflare on the same account, and the `workers.dev` address is turned off (`routes` and `workers_dev` in `wrangler.jsonc`). Accounts, passkeys and sign-in sessions live in a Cloudflare D1 database, `outfit-darling`. Once Workers Builds is connected (step 4 below), every push to `main` is built and deployed automatically.
+One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. It lives at **https://outfitdarling.com** only. The domain is registered with Cloudflare on the same account, and the `workers.dev` address is turned off (`routes` and `workers_dev` in `wrangler.jsonc`). Accounts, passkeys, sign-in sessions, items, looks, plans and `photo_trash` live in a Cloudflare D1 database, `outfit-darling`, and photos in Workers KV. A cron cleans up deleted photos every 30 minutes. Once Workers Builds is connected (step 4 below), every push to `main` is built and deployed automatically.
 
 First deploy:
 

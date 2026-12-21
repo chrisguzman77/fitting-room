@@ -160,7 +160,7 @@ describe('openCloset, signed in', () => {
     server.fail = (method, path) => (path === '/api/looks' ? 503 : null)
     await openCloset(signedIn('u1'), screen().ui)
     // What deleteAccount does, then the app signs out.
-    await forgetMoveOwner()
+    await forgetMoveOwner('u1')
     await openCloset({ status: 'signed-out' }, screen().ui)
     server.fail = () => null
 

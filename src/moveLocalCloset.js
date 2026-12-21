@@ -1,4 +1,4 @@
-import { del, delMany, getMany, set, update } from 'idb-keyval'
+import { del, delMany, get, getMany, set, update } from 'idb-keyval'
 import { createItem, createLook, createPlan } from './api/closet'
 import { currentOwner, putInCopy } from './closetStore'
 import { cropToClothing, needsCrop } from './cropToClothing'
@@ -41,9 +41,9 @@ export async function readLocalCloset() {
 }
 
 // After this phone deletes an account, what is left of the old closet can move into the next account
-// made here.
-export function forgetMoveOwner() {
-  return del(MOVE_OWNER)
+// made here. Another account's move stays theirs.
+export async function forgetMoveOwner(userId) {
+  if ((await get(MOVE_OWNER)) === userId) await del(MOVE_OWNER)
 }
 
 // The server takes only string ids, in outfits too.

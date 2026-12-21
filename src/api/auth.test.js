@@ -136,7 +136,7 @@ describe('deleteAccount', () => {
   it("frees a move of the phone's old closet for the next account made here", async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(200, { deleted: true })));
     await deleteAccount({ id: 'u1', name: 'Ana' });
-    expect(forgetMoveOwner).toHaveBeenCalledTimes(1);
+    expect(forgetMoveOwner).toHaveBeenCalledWith('u1');
   });
 
   it('still counts as deleted when the phone storage fails to forget the move', async () => {

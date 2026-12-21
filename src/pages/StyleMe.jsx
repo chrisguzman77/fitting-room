@@ -4,6 +4,7 @@ import { askDarling } from '../api/stylist';
 import ForecastWindow from '../components/ForecastWindow';
 import PlanOutfitModal from '../components/PlanOutfitModal';
 import { WindowControls } from '../components/WindowControls';
+import { pendingId } from '../closetStore';
 import { OUTFIT_MODES, SLOT_LABELS, isOutfitEmpty, normalizeOutfit, outfitPieces, outfitSignature } from '../outfit';
 import { formatDate, relativeDayLabel, toDateKey } from '../dates';
 import './StyleMe.css';
@@ -40,6 +41,9 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
   const [forecast, setForecast] = useState(null);
 
   const toastTimer = useRef(null);
+  // Ids for the look and the plan being saved, kept until saved so a retry doesn't make a second one.
+  const pendingLook = useRef({});
+  const pendingPlan = useRef({});
   const adviceRef = useRef(null);
 
   // Clear a pending toast timer if the page closes. (We want the latest timer here, not a snapshot.)
@@ -152,7 +156,8 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
       if (fromDarling) {
         look.darling = { request: darling.request, explanation: darling.result.explanation };
       }
-      await onSaveLook(look);
+      await onSaveLook({ ...look, id: pendingId(pendingLook.current, look, 'look') });
+      pendingLook.current.id = null;
       setLookName('');
       showToast('💖 Saved to your Lookbook!', 'success', { label: 'See Lookbook', onClick: () => onGoTo('saved') });
     } catch {
@@ -169,7 +174,9 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
       const updated = await onUpdatePlan(draft.editingPlan.id, { date, occasion, notes, outfit });
       if (!updated) throw new Error('Plan not found');
     } else {
-      await onAddPlan({ date, occasion, notes, outfit });
+      const plan = { date, occasion, notes, outfit };
+      await onAddPlan({ ...plan, id: pendingId(pendingPlan.current, plan, 'plan') });
+      pendingPlan.current.id = null;
     }
     setDraft((previous) => ({ ...previous, editingPlan: null, planDate: null }));
     setShowPlanModal(false);
