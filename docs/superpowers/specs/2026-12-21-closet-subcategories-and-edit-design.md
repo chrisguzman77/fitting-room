@@ -117,8 +117,8 @@ Deleting the account removes them through the foreign key, like items, looks and
 
 ### Routes in `worker/closet.ts`
 
-All limited to the session's user. Writes go through `writeLimit`: add `/api/subcategories` and
-`/api/subcategories/*` to its route list in `worker/index.ts`.
+All limited to the session's user. Writes go through `writeLimit`: add `/api/subcategories/*` to its route list in `worker/index.ts` (Hono's `/x/*`
+also matches `/x`, so listing `/api/subcategories` as well would run the limiter twice).
 
 - **GET `/api/closet`** returns a fourth list, `subcategories`, in the same batch call and the same joined-JSON style:
   `{"items":[…],"looks":[…],"plans":[…],"subcategories":[…]}`.
@@ -266,3 +266,27 @@ outfit-darling --local`, full checks, e2e, final review, merge into `dev`. Deplo
 
 Style Me filtering by subcategory; reordering subcategories; moving a subcategory to another category; bulk-assigning
 pieces from the subcategories pop-up; Gemini auto-fill.
+
+## Added during the build (reviews)
+
+- **Server:** a PATCH `/api/items/:id` whose piece is deleted while it runs answers 404 and deletes the photo it just
+  saved (or trashes it). A new photo drops the old photo's `backgroundRemoved`/`cropped`, so only the flags sent with
+  it count. POST `/api/items` ignores a client-sent `photoVersion`. A `photo` field sent as text is refused (400) on
+  PATCH as on POST.
+- **App:**
+  - The pop-up can't be closed while a save runs, and each opening has its own token, so a save that finishes late
+    never touches a newer pop-up (`src/savePiece.js`).
+  - Save waits while `＋ New` is adding.
+  - At 10 subcategories on a piece, the others are disabled with "A piece can be in up to 10 subcategories.";
+    `＋ New` still creates one but doesn't turn it on.
+  - Renaming or deleting a subcategory that is already gone removes it and shows
+    "That subcategory was already deleted."
+  - The filter row's `＋` and `✎ Edit list` are 44 px tall on phones. Focus goes to the Edit pop-up on open and back
+    to a sensible control after list changes.
+  - The phone copy keeps `imageVersion` (copy only, never sent): the `photoVersion` of the image it actually holds.
+    The sync reuses a cached image only when `imageVersion` equals the fresh `photoVersion`, so a copy can't pair an
+    old photo with a newer version.
+- **Strings the spec didn't list:** "Please add a name." (Edit without a name), "Could not save your changes. Please try
+  again." (other failed subcategory changes), "Adding…", and the × label "Close edit window".
+- On a 375 px phone the Edit and Delete art shows about 56 px wide (the transparent margins are cropped); tap targets
+  stay 44 px tall.

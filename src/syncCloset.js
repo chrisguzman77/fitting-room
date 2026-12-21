@@ -13,8 +13,13 @@ function fingerprint({ items, looks, plans, subcategories }) {
   return JSON.stringify([items.map((item) => ({ ...item, image: Boolean(item.image) })), looks, plans, subcategories])
 }
 
-// Which photo of a piece: an edit that replaces the photo gives the piece a new photoVersion.
-const photoKey = (item) => `${item.id} ${item.photoVersion ?? ''}`
+// Which photo of a piece: an edit that replaces the photo gives the piece a new photoVersion. The copy
+// notes the photoVersion of the photo it actually holds in `imageVersion` (copy only), as an edit on this
+// phone can bring a newer photoVersion than its photo. A copy written before imageVersion existed doesn't
+// say, so a piece whose photo was ever changed downloads once. Pieces never photo-edited have neither,
+// and keep their photo.
+const heldPhoto = (item) => `${item.id} ${item.imageVersion ?? ''}`
+const currentPhoto = (item) => `${item.id} ${item.photoVersion ?? ''}`
 
 async function sync(userId) {
   // Kept across reads, so reading the account again doesn't download them again.
@@ -25,8 +30,12 @@ async function sync(userId) {
     const fresh = await fetchCloset()
     const copy = await readCopy()
     // A photo the phone has is reused only while it is still the piece's photo.
-    const photos = new Map((copy?.items || []).map((item) => [photoKey(item), item.image]))
-    const items = fresh.items.map((item) => ({ ...item, image: photos.get(photoKey(item)) || downloaded.get(photoKey(item)) || '' }))
+    const photos = new Map((copy?.items || []).map((item) => [heldPhoto(item), item.image]))
+    const items = fresh.items.map((item) => ({
+      ...item,
+      imageVersion: item.photoVersion,
+      image: photos.get(currentPhoto(item)) || downloaded.get(currentPhoto(item)) || '',
+    }))
 
     const missing = items.filter((item) => !item.image)
     async function downloadMissing() {
@@ -37,7 +46,7 @@ async function sync(userId) {
         }
         try {
           item.image = await fetchPhoto(item.id)
-          downloaded.set(photoKey(item), item.image)
+          downloaded.set(currentPhoto(item), item.image)
         } catch {
           // Stays '' until the next sync.
         }

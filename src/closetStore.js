@@ -132,10 +132,17 @@ export async function updateItem(id, changes, image) {
     await changeCopy(userId, 'closet', (closet) => closet.filter((item) => item.id !== id));
     return null;
   }
-  // As in addItem, the copy keeps the photo as uploaded.
+  // As in addItem, the copy keeps the photo as uploaded. `imageVersion` (copy only) is the photoVersion
+  // of the photo the copy holds, which the sync checks. Without a new photo it stays the copy's own: the
+  // server's photoVersion may be a newer photo from another device that this phone hasn't downloaded.
   const newImage = photo && (await blobToDataUrl(photo));
   await changeCopy(userId, 'closet', (closet) =>
-    closet.map((item) => (item.id === id ? { ...saved, image: newImage || item.image } : item))
+    closet.map((item) => {
+      if (item.id !== id) return item;
+      return newImage
+        ? { ...saved, image: newImage, imageVersion: saved.photoVersion }
+        : { ...saved, image: item.image, imageVersion: item.imageVersion };
+    })
   );
   return newImage ? { ...saved, image: newImage } : saved;
 }

@@ -21,8 +21,8 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 ## ✦ Features
 
 ### 👚 My Closet
-- Add clothing with a photo, a name, a color, a category and a fabric weight (lightweight, medium or heavyweight).
-- Browse by **Tops, Bottoms, Dresses or Shoes**, or search by name, color or category.
+- Add clothing with a photo, a name, a color, a category and a fabric weight (lightweight, medium or heavyweight). Change any of it later with **Edit**, photo included.
+- Browse by **Tops, Bottoms, Dresses or Shoes**, then by your own **subcategories** under each one (split by type, color or occasion; a piece can be in several), or search by name, color, category or subcategory.
 - **Background removal** (via Cloudflare Images) turns each photo into a clean cut-out. If removal fails, you can try again or keep the original photo.
 - Remove pieces you no longer wear.
 
@@ -91,12 +91,12 @@ Photograph the clothes you already own and they become cut-out paper dolls in yo
 
 ### Deployment
 
-One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. It lives at **https://outfitdarling.com** only. The domain is registered with Cloudflare on the same account, and the `workers.dev` address is turned off (`routes` and `workers_dev` in `wrangler.jsonc`). Accounts, passkeys, sign-in sessions, items, looks, plans and `photo_trash` live in a Cloudflare D1 database, `outfit-darling`, and photos in Workers KV. A cron cleans up deleted photos every 30 minutes. Once Workers Builds is connected (step 4 below), every push to `main` is built and deployed automatically.
+One Cloudflare Worker, `outfit-darling`, serves the React build as static assets and answers `/api/*`. It lives at **https://outfitdarling.com** only. The domain is registered with Cloudflare on the same account, and the `workers.dev` address is turned off (`routes` and `workers_dev` in `wrangler.jsonc`). Accounts, passkeys, sign-in sessions, items, subcategories, looks, plans and `photo_trash` live in a Cloudflare D1 database, `outfit-darling`, and photos in Workers KV. A cron cleans up deleted photos every 30 minutes. Once Workers Builds is connected (step 4 below), every push to `main` is built and deployed automatically.
 
 First deploy:
 
 1. Run `npx wrangler login`, then `npx wrangler d1 create outfit-darling`, and put the `database_id` it prints into `wrangler.jsonc`. This is already done for outfitdarling.com.
-2. Run `npm run deploy`. It builds the app, adds any new database tables on Cloudflare (asking you to confirm them), and deploys. Deploying connects `outfitdarling.com` and sets up its HTTPS certificate, which can take a few minutes the first time.
+2. Run `npm run deploy`. It builds the app, adds any new database tables on Cloudflare (asking you to confirm them: answer yes, because answering no still deploys the new Worker without its tables; press Ctrl-C to stop instead), and deploys. Deploying connects `outfitdarling.com` and sets up its HTTPS certificate, which can take a few minutes the first time.
 3. Run `npx wrangler secret put GEMINI_API_KEY` and paste the key.
 4. In the Cloudflare dashboard, open the Worker, go to Settings → Builds, and connect the GitHub repo with branch `main`, build command `npm run build` and deploy command `npx wrangler d1 migrations apply outfit-darling --remote --config wrangler.jsonc && npx wrangler deploy`.
 

@@ -250,7 +250,20 @@ describe('updateItem', () => {
     const [, init] = fetchMock.mock.calls[0]
     expect([...new Uint8Array(await init.body.get('photo').arrayBuffer())]).toEqual([...PREPARED])
     expect(saved).toEqual({ ...fromServer, image: 'data:image/png;base64,iVBORw==' })
-    expect(store.get('closet:u1')).toEqual([saved])
+    // The copy notes that its photo is the one with this photoVersion.
+    expect(store.get('closet:u1')).toEqual([{ ...saved, imageVersion: 1766300000000 }])
+  })
+
+  it("without a photo keeps the copy's own imageVersion, even when another device's newer photoVersion comes back", async () => {
+    store.set('closet:u1', [{ ...shirt, photoVersion: 1000, imageVersion: 1000 }])
+    const fromServer = { id: 'a', name: 'Blouse', category: 'top', photoVersion: 2000 }
+    const fetchMock = server(() => json({ item: fromServer }))
+
+    const saved = await updateItem('a', { name: 'Blouse' })
+
+    expect(saved).toEqual(fromServer)
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body.get('item'))).toEqual({ name: 'Blouse' })
+    expect(store.get('closet:u1')).toEqual([{ ...fromServer, image: 'data:image/png;base64,OLD', imageVersion: 1000 }])
   })
 
   it('prepares a cut-out photo as see-through', async () => {

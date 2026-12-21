@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { patchItem } from './api/closet'
 import {
+  addItem,
   addPlan,
   addSubcategory,
   clearCopy,
@@ -161,6 +163,70 @@ describe('syncCloset', () => {
     expect(closet.items[0]).toMatchObject({ name: 'Blazer', photoVersion: saved.photoVersion, image: saved.image })
     // The account has the same photo the copy shows.
     expect(await blobToDataUrl(new Blob([server.account().photos.get('a')], { type: 'image/png' }))).toBe(saved.image)
+  })
+
+  it("downloads another device's new photo after an edit here without one, which brought its newer photoVersion", async () => {
+    await addToAccount('a', 'old')
+    await syncCloset('u1')
+
+    // Another device replaces the photo; this phone doesn't sync in between.
+    await patchItem('a', { name: 'a', backgroundRemoved: false, cropped: false }, pngPhoto('new'))
+    // This phone edits the piece without a new photo.
+    const saved = await updateItem('a', { name: 'Blazer', category: 'top', color: '', warmth: 'medium', subcategories: [] })
+    expect(saved.photoVersion).toBeGreaterThan(0)
+    const afterEdit = (await readCopy()).items[0]
+    expect(afterEdit).toMatchObject({ name: 'Blazer', photoVersion: saved.photoVersion, image: await photoOf('old') })
+    expect(afterEdit.imageVersion).toBeUndefined()
+    server.requests.length = 0
+
+    const closet = await syncCloset('u1')
+    expect(photoRequests()).toEqual(['/api/items/a/photo'])
+    expect(closet.items[0]).toMatchObject({ name: 'Blazer', image: await photoOf('new'), imageVersion: saved.photoVersion })
+    expect(await readCopy()).toEqual(closet)
+
+    server.requests.length = 0
+    await syncCloset('u1')
+    expect(photoRequests()).toEqual([])
+  })
+
+  it('downloads once a photo a copy holds without saying which (written by an older build), then keeps it', async () => {
+    await addToAccount('a', 'new')
+    await addToAccount('b')
+    const account = server.account()
+    account.items.set('a', { ...account.items.get('a'), photoVersion: 5000 })
+    // An older build reused photos by id, so it wrote the new photoVersion next to the old photo.
+    await writeCopy('u1', {
+      items: [
+        { id: 'a', name: 'a', category: 'top', photoVersion: 5000, image: await photoOf('old') },
+        { id: 'b', name: 'b', category: 'top', image: await photoOf('b') },
+      ],
+      looks: [],
+      plans: [],
+      subcategories: [],
+    })
+
+    const closet = await syncCloset('u1')
+    expect(photoRequests()).toEqual(['/api/items/a/photo'])
+    expect(closet.items.map((item) => item.image)).toEqual([await photoOf('new'), await photoOf('b')])
+    expect((await readCopy()).items[0]).toMatchObject({ photoVersion: 5000, imageVersion: 5000 })
+
+    server.requests.length = 0
+    const writesBefore = copyWrites.count
+    await syncCloset('u1')
+    expect(photoRequests()).toEqual([])
+    expect(copyWrites.count).toBe(writesBefore)
+  })
+
+  it('never downloads again a photo never changed, or one added on this phone', async () => {
+    await addToAccount('a')
+    await syncCloset('u1')
+    await addItem({ name: 'Skirt', category: 'bottom', color: '', warmth: 'medium', tags: [], subcategories: [], image: 'data:image/png;base64,SKIRT', backgroundRemoved: true })
+    server.requests.length = 0
+
+    await syncCloset('u1')
+    await syncCloset('u1')
+    expect(photoRequests()).toEqual([])
+    expect((await readCopy()).items.every((item) => item.image && item.imageVersion === undefined)).toBe(true)
   })
 
   it("leaves a photo that couldn't download empty, and tries it again next time", async () => {
