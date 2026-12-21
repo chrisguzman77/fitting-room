@@ -58,8 +58,9 @@ function isData(value: unknown): value is Data {
 }
 
 // Control characters, and invisible formatting ones (zero-width, bidi marks, line/paragraph separators).
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-const HAS_INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+// The zero-width joiner and non-joiner stay: emoji sequences and Persian/Indic text need them.
+const INVISIBLE = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const HAS_INVISIBLE = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 // Padding with these would balloon after JSON.stringify (one control char becomes 6), so they never reach the prompt.
 // Line breaks and tabs (which count as whitespace) become spaces so words don't glue together; runs of spaces collapse.

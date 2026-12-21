@@ -1,4 +1,4 @@
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { pickOutfit, type ClosetItem } from './outfitPicker';
@@ -63,13 +63,14 @@ app.use('/api/*', async (c, next) => {
 // the body limit so a signed-out caller can't make the Worker read a large body.
 app.use('/api/*', requireUser);
 
+const tooLarge = (c: Context) => c.json({ error: 'That upload is too large.', retryable: false }, 413);
 const smallBody = bodyLimit({
   maxSize: MAX_BODY_BYTES,
-  onError: (c) => c.json({ error: 'That upload is too large.', retryable: false }, 413),
+  onError: tooLarge,
 });
 const photoBody = bodyLimit({
   maxSize: MAX_PHOTO_BODY_BYTES,
-  onError: (c) => c.json({ error: 'That upload is too large.', retryable: false }, 413),
+  onError: tooLarge,
 });
 app.use('/api/*', (c, next) =>
   c.req.method === 'POST' && c.req.path === '/api/remove-background' ? photoBody(c, next) : smallBody(c, next),

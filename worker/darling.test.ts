@@ -69,6 +69,20 @@ describe('cleanCloset limits', () => {
     expect(cleaned).toEqual({ id: 't1', name: 'Pink Tee', category: 'top', color: 're d', warmth: 'light', tags: ['ab'] });
   });
 
+  it('keeps zero-width joiners and non-joiners in names', () => {
+    const [emoji, persian] = cleanCloset([
+      { id: 't1', category: 'top', name: '👩\u200D💻 top' },
+      { id: 't2', category: 'top', name: 'می\u200Cخواهم' },
+    ]);
+    expect(emoji.name).toBe('👩\u200D💻 top');
+    expect(persian.name).toBe('می\u200Cخواهم');
+  });
+
+  it('still strips other format characters next to a joiner', () => {
+    const [cleaned] = cleanCloset([{ id: 't1', category: 'top', name: '👩\u200D\u200B💻\u202E\u0001 top' }]);
+    expect(cleaned.name).toBe('👩\u200D💻 top');
+  });
+
   it('drops items whose id has control characters', () => {
     const cleaned = cleanCloset([{ id: 'a\u0001b', category: 'top' }, { id: 'a\u200bb', category: 'top' }, { id: 'ok', category: 'top' }]);
     expect(cleaned.map((c) => c.id)).toEqual(['ok']);
