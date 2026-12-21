@@ -25,7 +25,8 @@ const TOAST_MS = 4000;
 
 // closet comes from App.jsx, so it always matches what My Closet shows.
 // draft (also kept in App.jsx) is the outfit on the dressing room, so it survives switching tabs.
-export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, onAddPlan, onUpdatePlan, onGoTo }) {
+// subcategories are the person's own groups in My Closet; Darling gets their names.
+export default function StyleMe({ closet, subcategories, looks, draft, setDraft, onSaveLook, onAddPlan, onUpdatePlan, onGoTo }) {
   const [styling, setStyling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -212,6 +213,7 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
       const result = await askDarling({
         // Accessories aren't offered anymore, so Darling only sees clothes and shoes.
         closet: closet.filter((item) => item.category !== 'accessory'),
+        subcategories,
         request: text,
         weather: forecast?.weather,
         forecast: forecast || undefined,

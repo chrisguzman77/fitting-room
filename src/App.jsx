@@ -55,9 +55,11 @@ function PageTitle({ eyebrow, src, alt }) {
 function App() {
   const [activeTab, setActiveTab] = useState('closet')
   const [closet, setCloset] = useState([])
-  // Lookbook favorites and My Week plans live here too, so every page sees changes immediately.
+  // Lookbook favorites, My Week plans and My Closet's subcategories live here too, so every page sees
+  // changes immediately.
   const [looks, setLooks] = useState([])
   const [plans, setPlans] = useState([])
+  const [subcategories, setSubcategories] = useState([])
   const [closetLoading, setClosetLoading] = useState(true)
   const [closetError, setClosetError] = useState('')
   // { done, total } while the phone's closet from before moves into the account (total null until known).
@@ -145,6 +147,7 @@ function App() {
         setCloset(shown?.items || [])
         setLooks(shown?.looks || [])
         setPlans(shown?.plans || [])
+        setSubcategories(shown?.subcategories || [])
         setClosetLoading(!shown)
         setClosetError('')
       },
@@ -304,7 +307,14 @@ function App() {
             <PageTitle eyebrow="WELCOME TO YOUR WARDROBE" src={myClosetLabel} alt="My Closet" />
             <p>All your favorite pieces, in one little place.</p>
 
-            {whenLoaded(<MyCloset clothes={closet} setClothes={setCloset} />)}
+            {whenLoaded(
+              <MyCloset
+                clothes={closet}
+                setClothes={setCloset}
+                subcategories={subcategories}
+                setSubcategories={setSubcategories}
+              />
+            )}
           </section>
         )}
 
@@ -316,6 +326,7 @@ function App() {
             {whenLoaded(
               <StyleMe
                 closet={closet}
+                subcategories={subcategories}
                 looks={looks}
                 draft={styleDraft}
                 setDraft={setStyleDraft}

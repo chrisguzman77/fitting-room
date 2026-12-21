@@ -1,13 +1,25 @@
 import { delMany, get, getMany, set, setMany, update } from 'idb-keyval';
-import { createItem, createLook, createPlan, deleteItem, deleteLook, deletePlan, patchPlan } from './api/closet';
+import {
+  createItem,
+  createLook,
+  createPlan,
+  createSubcategory,
+  deleteItem,
+  deleteLook,
+  deletePlan,
+  deleteSubcategory,
+  patchItem,
+  patchPlan,
+  patchSubcategory,
+} from './api/closet';
 import { blobToDataUrl, preparePhoto } from './photoUpload';
 
-// The phone's copy of one account's clothes, looks and plans, so the app opens at once and can be
-// browsed offline. Every change goes to the account on the server first; the copy follows only once
-// that worked, so the copy never holds something the account doesn't.
+// The phone's copy of one account's clothes, looks, plans and subcategories, so the app opens at once and
+// can be browsed offline. Every change goes to the account on the server first; the copy follows only
+// once that worked, so the copy never holds something the account doesn't.
 
 const LAST_USER = 'lastUser';
-const copyKeys = (userId) => [`closet:${userId}`, `looks:${userId}`, `plans:${userId}`];
+const copyKeys = (userId) => [`closet:${userId}`, `looks:${userId}`, `plans:${userId}`, `subcategories:${userId}`];
 
 // Whose copy is open: the signed-in account, or when offline, the last one signed in.
 let owner = null;
@@ -48,20 +60,21 @@ export function getLastUser() {
   return get(LAST_USER);
 }
 
-// The open copy as { items, looks, plans }, or null when this phone has none yet.
+// The open copy as { items, looks, plans, subcategories }, or null when this phone has none yet.
+// A copy made before subcategories existed has none.
 export async function readCopy() {
   if (!owner) return null;
-  const [items, looks, plans] = await getMany(copyKeys(owner));
-  if (!items && !looks && !plans) return null;
-  return { items: items || [], looks: looks || [], plans: plans || [] };
+  const [items, looks, plans, subcategories] = await getMany(copyKeys(owner));
+  if (!items && !looks && !plans && !subcategories) return null;
+  return { items: items || [], looks: looks || [], plans: plans || [], subcategories: subcategories || [] };
 }
 
 // Copy writes only go to the copy that is still open: an answer that arrives after signing out
 // mustn't put the account's things back on the phone.
-export async function writeCopy(userId, { items, looks, plans }) {
+export async function writeCopy(userId, { items, looks, plans, subcategories }) {
   if (userId !== owner) return;
-  const [closetKey, looksKey, plansKey] = copyKeys(userId);
-  await setMany([[closetKey, items], [looksKey, looks], [plansKey, plans]]);
+  const [closetKey, looksKey, plansKey, subcategoriesKey] = copyKeys(userId);
+  await setMany([[closetKey, items], [looksKey, looks], [plansKey, plans], [subcategoriesKey, subcategories]]);
 }
 
 // Called once a change has reached the server. With nobody signed in there is no copy to change.
@@ -103,6 +116,28 @@ export async function addItem(item) {
   const newItem = { ...saved, image: await blobToDataUrl(photo) };
   await changeCopy(userId, 'closet', (closet) => [...closet, newItem]);
   return newItem;
+}
+
+// Change a saved item. `changes` are the fields to change; `image` is a new photo, or nothing to keep
+// the current one. Returns the saved item (with `image` only when the photo changed), or null when the
+// item is no longer in the account, which takes it out of the copy too.
+export async function updateItem(id, changes, image) {
+  const userId = owner;
+  const photo = image ? await preparePhoto(image, { transparent: changes.backgroundRemoved !== false }) : null;
+  let saved;
+  try {
+    saved = await patchItem(id, changes, photo);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    await changeCopy(userId, 'closet', (closet) => closet.filter((item) => item.id !== id));
+    return null;
+  }
+  // As in addItem, the copy keeps the photo as uploaded.
+  const newImage = photo && (await blobToDataUrl(photo));
+  await changeCopy(userId, 'closet', (closet) =>
+    closet.map((item) => (item.id === id ? { ...saved, image: newImage || item.image } : item))
+  );
+  return newImage ? { ...saved, image: newImage } : saved;
 }
 
 // Remove one item by its id.
@@ -156,4 +191,58 @@ export async function removePlan(id) {
   const userId = owner;
   await deletePlan(id);
   await changeCopy(userId, 'plans', (plans) => plans.filter((plan) => plan.id !== id));
+}
+
+// ---------- Subcategories (My Closet) ----------
+// The person's own groups under a category, like "Work" under Tops. Items hold their ids.
+
+export async function addSubcategory(subcategory) {
+  const userId = owner;
+  const saved = await createSubcategory({ ...subcategory, id: subcategory.id ?? makeId('subcat') });
+  // A create sent again answers with the saved one, so it replaces rather than repeats.
+  await changeCopy(userId, 'subcategories', (list) => [...list.filter((each) => each.id !== saved.id), saved]);
+  return saved;
+}
+
+// Returns the renamed subcategory, or null if it was deleted on another device, which takes it out of
+// the copy too.
+export async function renameSubcategory(id, name) {
+  const userId = owner;
+  let saved;
+  try {
+    saved = await patchSubcategory(id, { name });
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    await dropSubcategory(userId, id);
+    return null;
+  }
+  await changeCopy(userId, 'subcategories', (list) => list.map((each) => (each.id === id ? saved : each)));
+  return saved;
+}
+
+// The pieces in it stay in the closet; they only leave the subcategory, as on the server. Returns false
+// if it was already deleted on another device; it leaves the copy all the same.
+export async function removeSubcategory(id) {
+  const userId = owner;
+  let removed = true;
+  try {
+    await deleteSubcategory(id);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    removed = false;
+  }
+  await dropSubcategory(userId, id);
+  return removed;
+}
+
+// Takes it out of the copy, and its id out of every piece there, as a delete does on the server.
+async function dropSubcategory(userId, id) {
+  await changeCopy(userId, 'subcategories', (list) => list.filter((each) => each.id !== id));
+  await changeCopy(userId, 'closet', (closet) => closet.map((item) => withoutSubcategory(item, id)));
+}
+
+// My Closet takes the id out of the pieces it shows the same way.
+export function withoutSubcategory(item, id) {
+  if (!item.subcategories?.includes(id)) return item;
+  return { ...item, subcategories: item.subcategories.filter((each) => each !== id) };
 }
