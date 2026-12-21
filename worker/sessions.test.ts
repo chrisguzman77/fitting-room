@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import app from './index';
-import { addSignedInUser, SIGNED_IN, TEST_USER, testEnv, type TestEnv } from './test-helpers';
+import { app } from './index';
+import { addSignedInUser, SAME_ORIGIN, SIGNED_IN, TEST_USER, testEnv, type TestEnv } from './test-helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 20, 12);
@@ -53,7 +53,7 @@ describe('requiring sign-in', () => {
   it('keeps the health check and the sign-in routes open', async () => {
     const env = testEnv();
     expect((await app.request('/api/health', {}, env)).status).toBe(200);
-    expect((await app.request('/api/auth/logout', { method: 'POST' }, env)).status).toBe(200);
+    expect((await app.request('/api/auth/logout', { method: 'POST', headers: SAME_ORIGIN }, env)).status).toBe(200);
   });
 });
 
@@ -93,7 +93,7 @@ describe('POST /api/auth/logout', () => {
   it('deletes this session and clears the cookie', async () => {
     const env = testEnv();
 
-    const res = await app.request('/api/auth/logout', { method: 'POST', headers: SIGNED_IN }, env);
+    const res = await app.request('/api/auth/logout', { method: 'POST', headers: { ...SIGNED_IN, ...SAME_ORIGIN } }, env);
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ signedOut: true });
@@ -109,13 +109,13 @@ describe('POST /api/auth/logout', () => {
   });
 
   it('marks the cleared cookie Secure on https', async () => {
-    const res = await app.request('https://outfitdarling.com/api/auth/logout', { method: 'POST' }, testEnv());
+    const res = await app.request('https://outfitdarling.com/api/auth/logout', { method: 'POST', headers: { Origin: 'https://outfitdarling.com' } }, testEnv());
     expect(res.headers.get('Set-Cookie')).toContain('Secure');
   });
 
   it('works when already signed out, and leaves other sessions alone', async () => {
     const env = testEnv();
-    const res = await app.request('/api/auth/logout', { method: 'POST' }, env);
+    const res = await app.request('/api/auth/logout', { method: 'POST', headers: SAME_ORIGIN }, env);
     expect(res.status).toBe(200);
     expect(rows(env, 'SELECT token_hash FROM sessions')).toEqual([{ token_hash: hash('test-session-token') }]);
   });
@@ -131,7 +131,7 @@ describe('DELETE /api/me', () => {
     addPasskey.run('key-test', TEST_USER.id, new Uint8Array([1]), NOW);
     addPasskey.run('key-bea', 'user-2', new Uint8Array([2]), NOW);
 
-    const res = await app.request('/api/me', { method: 'DELETE', headers: SIGNED_IN }, env);
+    const res = await app.request('/api/me', { method: 'DELETE', headers: { ...SIGNED_IN, ...SAME_ORIGIN } }, env);
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ deleted: true });

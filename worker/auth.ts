@@ -8,6 +8,7 @@ import {
   type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
+import { emptyPhotoTrash } from './closet';
 import type { AppEnv } from './index';
 import { logError } from './log';
 import { readJson } from './readJson';
@@ -191,12 +192,22 @@ auth.post('/auth/logout', async (c) => {
 
 auth.get('/me', (c) => c.json({ user: c.get('user') }));
 
-// Deleting the user deletes their passkeys and sessions too (ON DELETE CASCADE).
+// Deleting the user deletes their passkeys, sessions, clothes, looks and plans too (ON DELETE CASCADE).
+// Their photos are in KV, so in the same batch their keys go to the photo trash.
 auth.delete('/me', async (c) => {
   // requireUser ran first, so there is a user.
   const user = c.get('user')!;
-  await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id).run();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT OR IGNORE INTO photo_trash (key, added_at)
+       SELECT 'photo/' || user_id || '/' || id, ? FROM items WHERE user_id = ?`,
+    ).bind(Date.now(), user.id),
+    c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(user.id),
+  ]);
   clearSessionCookie(c);
+  // A request can make only 50 KV and D1 calls: up to 40 photos go now, and the cron deletes the rest.
+  // The account is already gone, so a failure here is left to the cron rather than reported.
+  await emptyPhotoTrash(c.env).catch((error: unknown) => logError('Photo trash after account delete failed:', error));
   return c.json({ deleted: true });
 });
 

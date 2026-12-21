@@ -64,7 +64,7 @@ const HAS_INVISIBLE = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 // Padding with these would balloon after JSON.stringify (one control char becomes 6), so they never reach the prompt.
 // Line breaks and tabs (which count as whitespace) become spaces so words don't glue together; runs of spaces collapse.
-function clip(value: unknown, max = 200): string {
+export function clip(value: unknown, max = 200): string {
   if (typeof value !== 'string') return '';
   const cleaned = value
     .replace(INVISIBLE, (char) => (/\s/.test(char) ? ' ' : ''))

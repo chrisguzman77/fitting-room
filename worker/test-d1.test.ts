@@ -10,7 +10,7 @@ describe('the D1 stand-in', () => {
     const { results } = await db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all<{ name: string }>();
-    expect(results.map((row) => row.name)).toEqual(['challenges', 'passkeys', 'sessions', 'users']);
+    expect(results.map((row) => row.name)).toEqual(['challenges', 'items', 'looks', 'passkeys', 'photo_trash', 'plans', 'sessions', 'users']);
   });
 
   it('returns BLOB columns as arrays of numbers, like D1', async () => {
