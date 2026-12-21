@@ -2,12 +2,13 @@ import { clearCopy, getLastUser, readCopy, setOwner } from './closetStore'
 import { hasLocalCloset, moveLocalCloset, readLocalCloset } from './moveLocalCloset'
 import { syncCloset } from './syncCloset'
 
-const noCloset = { items: [], looks: [], plans: [] }
+const noCloset = { items: [], looks: [], plans: [], subcategories: [] }
 const LOAD_FAILED = 'Could not load your saved clothes.'
 
 // Opens the closet for the account's status ('signed-in', 'offline' or 'signed-out') and tells the app
 // what to show through `ui`:
-//   ui.closet(closet)      the { items, looks, plans } to show, or null while the pages wait for the server
+//   ui.closet(closet)      the { items, looks, plans, subcategories } to show, or null while the pages wait
+//                          for the server
 //   ui.moving(progress)    { done, total } while the old closet moves (total null until known), else null
 //   ui.moveFailed(failed)  whether to show "Couldn't finish moving your closet." with Try again
 //   ui.error(message)      there is nothing to show
@@ -37,8 +38,9 @@ export async function openCloset(account, ui) {
     if (account.status === 'offline') {
       const userId = await getLastUser()
       if (userId) await setOwner(userId)
-      // No account opened on this phone yet: its closet from before, to look at.
-      closet((await readCopy()) || (await readLocalCloset()) || noCloset)
+      // No account opened on this phone yet: its closet from before, to look at. That one has no
+      // subcategories.
+      closet({ subcategories: [], ...((await readCopy()) || (await readLocalCloset()) || noCloset) })
       return
     }
 

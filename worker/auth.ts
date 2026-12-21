@@ -192,7 +192,7 @@ auth.post('/auth/logout', async (c) => {
 
 auth.get('/me', (c) => c.json({ user: c.get('user') }));
 
-// Deleting the user deletes their passkeys, sessions, clothes, looks and plans too (ON DELETE CASCADE).
+// Deleting the user deletes their passkeys, sessions, clothes, looks, plans and subcategories too (ON DELETE CASCADE).
 // Their photos are in KV, so in the same batch their keys go to the photo trash.
 auth.delete('/me', async (c) => {
   // requireUser ran first, so there is a user.

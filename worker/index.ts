@@ -21,7 +21,7 @@ export interface Bindings {
   LIMITER: RateLimit;
   // Closet writes have their own limiter, so moving a whole closet in doesn't use up the others.
   WRITE_LIMITER: RateLimit;
-  // Accounts, passkeys, sign-in sessions, and each account's clothes, looks and plans (tables in migrations/).
+  // Accounts, passkeys, sign-in sessions, and each account's clothes, looks, plans and subcategories (tables in migrations/).
   DB: D1Database;
   // Clothing photos, keyed photo/{userId}/{itemId}.
   PHOTOS: KVNamespace;
@@ -88,7 +88,7 @@ app.use('/api/*', csrf());
 // They run before the body limit, which reads a whole chunked body into memory, so a limited caller can't make us hold 1 MB.
 app.use('/api/auth/register/*', rateLimit);
 app.use('/api/auth/login/*', rateLimit);
-app.on(['POST', 'PATCH', 'DELETE'], ['/api/items/*', '/api/looks/*', '/api/plans/*'], writeLimit);
+app.on(['POST', 'PATCH', 'DELETE'], ['/api/items/*', '/api/looks/*', '/api/plans/*', '/api/subcategories/*'], writeLimit);
 
 const tooLarge = (c: Context) => c.json({ error: 'That upload is too large.', retryable: false }, 413);
 const smallBody = bodyLimit({
@@ -106,6 +106,8 @@ const itemBody = bodyLimit({
 app.use('/api/*', (c, next) => {
   if (c.req.method === 'POST' && c.req.path === '/api/remove-background') return photoBody(c, next);
   if (c.req.method === 'POST' && c.req.path === '/api/items') return itemBody(c, next);
+  // An edit may carry a new photo, like an add.
+  if (c.req.method === 'PATCH' && c.req.path.startsWith('/api/items/')) return itemBody(c, next);
   return smallBody(c, next);
 });
 

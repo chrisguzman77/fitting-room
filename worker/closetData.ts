@@ -8,6 +8,11 @@ import { clip } from './darling';
 
 const CATEGORIES = ['top', 'bottom', 'dress', 'shoes', 'accessory'] as const;
 const WARMTHS = ['light', 'medium', 'warm'] as const;
+// The categories a person can make subcategories under (accessories have none).
+export const SUBCATEGORY_CATEGORIES = ['top', 'bottom', 'dress', 'shoes'] as const;
+// Per piece of clothing.
+export const MAX_SUBCATEGORIES = 10;
+export const MAX_SUBCATEGORY_NAME = 30;
 const MAX_TAGS = 10;
 const MAX_ACCESSORIES = 10;
 // Enough for any ISO time, e.g. 2026-12-20T09:00:00.000Z.
@@ -32,8 +37,18 @@ export interface Item {
   color: string;
   warmth: (typeof WARMTHS)[number] | null;
   tags: string[];
+  // Ids of the person's subcategories of this piece's own category.
+  subcategories: string[];
   backgroundRemoved?: boolean;
   cropped?: boolean;
+  // Set by the server (milliseconds) each time an edit replaces the photo.
+  photoVersion?: number;
+}
+
+export interface Subcategory {
+  id: string;
+  category: (typeof SUBCATEGORY_CATEGORIES)[number];
+  name: string;
 }
 
 export interface Look {
@@ -112,11 +127,25 @@ export function cleanItem(raw: unknown): Item | null {
     warmth: isOneOf(raw.warmth, WARMTHS) ? raw.warmth : null,
     // An old closet screen saved tags as typed text, so anything but a list counts as none.
     tags: (Array.isArray(raw.tags) ? raw.tags : []).map((tag) => clip(tag, 30)).filter(Boolean).slice(0, MAX_TAGS),
+    // Old pieces have none. Whether each id exists is the route's job: it needs the database.
+    subcategories: [...new Set((Array.isArray(raw.subcategories) ? raw.subcategories : []).filter(isId))].slice(0, MAX_SUBCATEGORIES),
   };
   for (const flag of ['backgroundRemoved', 'cropped'] as const) {
     if (typeof raw[flag] === 'boolean') item[flag] = raw[flag];
   }
+  if (typeof raw.photoVersion === 'number' && Number.isSafeInteger(raw.photoVersion) && raw.photoVersion > 0) {
+    item.photoVersion = raw.photoVersion;
+  }
   return item;
+}
+
+// A subcategory's name as the server keeps it (the rename route uses the same rule).
+export const cleanSubcategoryName = (value: unknown): string => clip(value, MAX_SUBCATEGORY_NAME);
+
+export function cleanSubcategory(raw: unknown): Subcategory | null {
+  if (!isData(raw) || !isId(raw.id) || !isOneOf(raw.category, SUBCATEGORY_CATEGORIES)) return null;
+  const name = cleanSubcategoryName(raw.name);
+  return name ? { id: raw.id, category: raw.category, name } : null;
 }
 
 export function cleanLook(raw: unknown): Look | null {

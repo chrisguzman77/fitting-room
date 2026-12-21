@@ -25,7 +25,7 @@
   "kv_namespaces": [{ "binding": "PHOTOS", "id": "c373afc0f57040ccbf09129a9c6c1686" }],
   // Every 30 minutes, delete photos left in the trash (a request can delete only about 40).
   "triggers": { "crons": ["*/30 * * * *"] },
-  // Accounts, passkeys, sign-in sessions, and each account's clothes, looks and plans. The tables come from migrations/, applied by
+  // Accounts, passkeys, sign-in sessions, and each account's clothes, subcategories, looks and plans. The tables come from migrations/, applied by
   // `npm run dev` (a local copy) and `npm run deploy` (on Cloudflare).
   "d1_databases": [
     {

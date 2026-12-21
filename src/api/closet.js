@@ -1,8 +1,8 @@
 import { apiFetch } from './config';
 import { blobToDataUrl } from '../photoUpload';
 
-// The account's clothes, looks and plans on the server. One function per route; an error answer
-// throws its message, with `status` so callers can tell a 429 or 404 apart.
+// The account's clothes, looks, plans and subcategories on the server. One function per route; an error
+// answer throws its message, with `status` so callers can tell a 429 or 404 apart.
 
 async function check(response) {
   if (response.ok) return response;
@@ -20,7 +20,7 @@ function sendJson(path, method, body) {
 
 const at = (kind, id) => `/api/${kind}/${encodeURIComponent(id)}`;
 
-// { items, looks, plans }; items come without photos.
+// { items, looks, plans, subcategories }; items come without photos.
 export function fetchCloset() {
   return send('/api/closet');
 }
@@ -36,6 +36,15 @@ export async function createItem(item, photo) {
   body.append('item', JSON.stringify({ ...item, image: undefined }));
   body.append('photo', photo);
   return (await send('/api/items', { method: 'POST', body })).item;
+}
+
+// Only the changed fields go. A new photo goes as a file, as in createItem; without one the server
+// keeps the current photo.
+export async function patchItem(id, changes, photo) {
+  const body = new FormData();
+  body.append('item', JSON.stringify({ ...changes, image: undefined }));
+  if (photo) body.append('photo', photo);
+  return (await send(at('items', id), { method: 'PATCH', body })).item;
 }
 
 export async function deleteItem(id) {
@@ -60,4 +69,16 @@ export async function patchPlan(id, changes) {
 
 export async function deletePlan(id) {
   await send(at('plans', id), { method: 'DELETE' });
+}
+
+export async function createSubcategory(subcategory) {
+  return (await sendJson('/api/subcategories', 'POST', subcategory)).subcategory;
+}
+
+export async function patchSubcategory(id, changes) {
+  return (await sendJson(at('subcategories', id), 'PATCH', changes)).subcategory;
+}
+
+export async function deleteSubcategory(id) {
+  await send(at('subcategories', id), { method: 'DELETE' });
 }

@@ -23,6 +23,8 @@ export interface StylistItem {
   color: string;
   warmth: string;
   tags: string[];
+  // Names (not ids) of the owner's own subcategories for this piece.
+  subcategories: string[];
 }
 
 export interface PromptInput {
@@ -92,6 +94,7 @@ export function cleanCloset(closet: unknown[]): StylistItem[] {
       color: clip(item.color, 40),
       warmth: clip(item.warmth, 20),
       tags: stringList(item.tags, 10, 40),
+      subcategories: stringList(item.subcategories, 10, 30),
     }));
 
   // Keep items in order until the wardrobe JSON would pass the cap, then drop the rest.
@@ -190,6 +193,7 @@ export function buildPrompt({ closet, request, occasion, aesthetic, weather, for
     '   - "separates": one "top", one "bottom" and one "shoes".',
     '   - "dress": one "dress" and one "shoes".',
     '3. Use ONLY ids that appear in the wardrobe, copied exactly. Each id must belong to an item whose category matches its slot. Never invent items or ids.',
+    '   Each item\'s "subcategories" are the owner\'s own labels for it (like "Work" or "Going out"). Use them when the request mentions them. Slot matching still uses "category" only.',
     '4. Use "" for a slot when nothing in the wardrobe suits it, and for every slot of the mode you did not choose.',
     '5. "accessories": 0 to 3 ids of items with category "accessory", only if they help. Accessories are optional.',
     '6. Be honest. If the wardrobe cannot meet the request (for example a black-tie event when the user only owns jeans and casual tops), set "meetsRequest" to false, say plainly in "limitations" that the outfit does not meet the dress code, list what is missing in "missingPieces" as general descriptions (like "floor-length evening gown"), and you may still pick the closest available pieces. Never claim an outfit meets a dress code it does not.',
