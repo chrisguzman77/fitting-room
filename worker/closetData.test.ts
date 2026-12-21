@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanItem, cleanLook, cleanPlan, isId } from './closetData';
+import { cleanItem, cleanLook, cleanPlan, cleanSubcategory, isId } from './closetData';
 
 const NOW = Date.UTC(2026, 11, 20, 12);
 
@@ -25,8 +25,36 @@ describe('isId', () => {
   );
 });
 
+describe('cleanSubcategory', () => {
+  it('keeps id, category and name, and drops the rest', () => {
+    expect(cleanSubcategory({ id: 'sub-1', category: 'top', name: 'Work', extra: 1 })).toEqual({ id: 'sub-1', category: 'top', name: 'Work' });
+  });
+
+  it('clips and tidies the name to 30 characters', () => {
+    expect(cleanSubcategory({ id: 'sub-1', category: 'shoes', name: `  Going \n  out${'x'.repeat(40)}` })?.name).toBe(`Going outxxxxxxxxxxxxxxxxxxxxx`);
+  });
+
+  it.each(['top', 'bottom', 'dress', 'shoes'])('accepts the %s category', (category) => {
+    expect(cleanSubcategory({ id: 'sub-1', category, name: 'A' })).not.toBeNull();
+  });
+
+  it.each([
+    ['not an object', 'x'],
+    ['an array', []],
+    ['a bad id', { id: 'a/b', category: 'top', name: 'A' }],
+    ['no id', { category: 'top', name: 'A' }],
+    ['accessories', { id: 'sub-1', category: 'accessory', name: 'A' }],
+    ['an unknown category', { id: 'sub-1', category: 'hats', name: 'A' }],
+    ['an empty name', { id: 'sub-1', category: 'top', name: '' }],
+    ['a blank name', { id: 'sub-1', category: 'top', name: ' \u200B ' }],
+    ['a name that is not text', { id: 'sub-1', category: 'top', name: 5 }],
+  ])('refuses %s', (_name, raw) => {
+    expect(cleanSubcategory(raw)).toBeNull();
+  });
+});
+
 describe('cleanItem', () => {
-  const item = { id: 'item-1', name: 'Pink Tee', category: 'top', color: 'pink', warmth: 'light', tags: ['comfy'] };
+  const item = { id: 'item-1', name: 'Pink Tee', category: 'top', color: 'pink', warmth: 'light', tags: ['comfy'], subcategories: [] };
 
   it('keeps the known fields and drops the rest, photos included', () => {
     expect(cleanItem({ ...item, image: 'data:image/png;base64,AAAA', extra: 1 })).toEqual(item);
@@ -40,7 +68,24 @@ describe('cleanItem', () => {
       color: '',
       warmth: null,
       tags: [],
+      subcategories: [],
     });
+  });
+
+  it('keeps valid subcategory ids once each, up to 10', () => {
+    const ids = ['a', 'b', 'a', 'bad/id', 5, ...Array.from({ length: 12 }, (_, i) => `s${i}`)];
+    expect(cleanItem({ ...item, subcategories: ids })?.subcategories).toEqual(['a', 'b', ...Array.from({ length: 8 }, (_, i) => `s${i}`)]);
+  });
+
+  it('treats subcategories that are not a list as none', () => {
+    expect(cleanItem({ ...item, subcategories: 'work' })?.subcategories).toEqual([]);
+  });
+
+  it('keeps a photoVersion only when it is a positive safe integer', () => {
+    expect(cleanItem({ ...item, photoVersion: 1766318400000 })?.photoVersion).toBe(1766318400000);
+    for (const bad of [0, -1, 1.5, '5', Number.MAX_SAFE_INTEGER + 1, NaN, null]) {
+      expect(cleanItem({ ...item, photoVersion: bad })).not.toHaveProperty('photoVersion');
+    }
   });
 
   it('clips text instead of refusing it', () => {

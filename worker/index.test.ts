@@ -25,6 +25,18 @@ describe('worker app', () => {
     expect(await res.json()).toEqual({ error: 'That upload is too large.', retryable: false });
   });
 
+  it('gives a piece edit the same room for a photo as an add', async () => {
+    const send = (size: number) =>
+      app.request(
+        '/api/items/item-1',
+        { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...SIGNED_IN, Origin: 'http://localhost' }, body: 'x'.repeat(size) },
+        testEnv(),
+      );
+    // Past the 1 MB JSON limit it still reaches the route (which finds no such piece); past 4 MB it is refused.
+    expect((await send(2 * 1024 * 1024)).status).toBe(404);
+    expect((await send(4 * 1024 * 1024 + 1024 * 1024)).status).toBe(413);
+  });
+
   it('lets a photo past 1 MB reach remove-background but refuses one over 15 MB', async () => {
     const send = (size: number) =>
       app.request(

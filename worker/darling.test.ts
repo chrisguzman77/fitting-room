@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildPrompt, cleanCloset, validateRecommendation } from './darling';
 import type { StylistItem } from './darling';
 
-const item = (id: string, category: string): StylistItem => ({ id, name: id, category, color: '', warmth: '', tags: [] });
+const item = (id: string, category: string): StylistItem => ({ id, name: id, category, color: '', warmth: '', tags: [], subcategories: [] });
 const closet = [
   item('t1', 'top'),
   item('b1', 'bottom'),
@@ -17,13 +17,13 @@ const closet = [
 describe('cleanCloset', () => {
   it('keeps only what the stylist needs and drops malformed items', () => {
     const cleaned = cleanCloset([
-      { id: 't1', category: 'top', name: '  Pink Tee ', color: 'pink', warmth: 'light', tags: ['cute'], image: 'data:image/png;base64,AAAA' },
+      { id: 't1', category: 'top', name: '  Pink Tee ', color: 'pink', warmth: 'light', tags: ['cute'], subcategories: ['Work'], image: 'data:image/png;base64,AAAA' },
       { category: 'top' },
       { id: 'x' },
       null,
       'nope',
     ]);
-    expect(cleaned).toEqual([{ id: 't1', name: 'Pink Tee', category: 'top', color: 'pink', warmth: 'light', tags: ['cute'] }]);
+    expect(cleaned).toEqual([{ id: 't1', name: 'Pink Tee', category: 'top', color: 'pink', warmth: 'light', tags: ['cute'], subcategories: ['Work'] }]);
   });
 
   it('drops items whose id is over 100 characters', () => {
@@ -53,6 +53,7 @@ describe('cleanCloset limits', () => {
     color: 'dusty rose',
     warmth: 'medium',
     tags: ['cozy', 'y2k', 'spring', 'soft'],
+    subcategories: ['Work', 'Going out'],
   });
 
   it('leaves a realistic 300-item closet unchanged and well under the cap', () => {
@@ -64,9 +65,9 @@ describe('cleanCloset limits', () => {
 
   it('strips control and invisible characters from text fields', () => {
     const [cleaned] = cleanCloset([
-      { id: 't1', category: 'to\u0001p', name: 'Pink\u0000\u0001\nTee\u200b\u202e', color: 're\td', warmth: 'li\u0007ght', tags: ['a\u0001b'] },
+      { id: 't1', category: 'to\u0001p', name: 'Pink\u0000\u0001\nTee\u200b\u202e', color: 're\td', warmth: 'li\u0007ght', tags: ['a\u0001b'], subcategories: ['W\u0001ork'] },
     ]);
-    expect(cleaned).toEqual({ id: 't1', name: 'Pink Tee', category: 'top', color: 're d', warmth: 'light', tags: ['ab'] });
+    expect(cleaned).toEqual({ id: 't1', name: 'Pink Tee', category: 'top', color: 're d', warmth: 'light', tags: ['ab'], subcategories: ['Work'] });
   });
 
   it('keeps zero-width joiners and non-joiners in names', () => {
@@ -91,7 +92,7 @@ describe('cleanCloset limits', () => {
   it('keeps a max-size padded closet under the wardrobe cap, in order', () => {
     const pad = (n: number) => '\u0001'.repeat(n) + 'z'.repeat(n);
     const big = Array.from({ length: 300 }, (_, i) => ({
-      id: `${i}`.padEnd(100, 'i'), category: pad(40), name: pad(80), color: pad(40), warmth: pad(20), tags: Array(10).fill(pad(40)),
+      id: `${i}`.padEnd(100, 'i'), category: pad(40), name: pad(80), color: pad(40), warmth: pad(20), tags: Array(10).fill(pad(40)), subcategories: Array(10).fill(pad(30)),
     }));
     const cleaned = cleanCloset(big);
     expect(JSON.stringify(cleaned).length).toBeLessThanOrEqual(100_000);
@@ -170,6 +171,22 @@ describe('buildPrompt', () => {
     expect(prompt).toContain("Today's date: 2026-12-20.");
     expect(prompt).toContain('Forecast for 2026-12-24: high 72°F, low 50°F, 30% chance of rain.');
     expect(prompt).toContain(JSON.stringify([item('t1', 'top')]));
+  });
+
+  it('tells Darling that the subcategories are the owner\'s own labels, and sends their names', () => {
+    const closet = [{ ...item('t1', 'top'), subcategories: ['Work'] }];
+    const prompt = buildPrompt({ closet, request: 'Class' });
+    expect(prompt).toContain('"subcategories":["Work"]');
+    expect(prompt).toContain("owner's own labels");
+    expect(prompt).toContain('Slot matching still uses "category" only.');
+  });
+
+  it('keeps up to 10 subcategory names of 30 characters, and none when they are not a list', () => {
+    const names = Array.from({ length: 12 }, (_, i) => `${i}`.padEnd(40, 'n'));
+    const [kept] = cleanCloset([{ id: 'a', category: 'top', subcategories: names }]);
+    expect(kept.subcategories).toHaveLength(10);
+    expect(kept.subcategories[0]).toBe('0'.padEnd(30, 'n'));
+    expect(cleanCloset([{ id: 'a', category: 'top', subcategories: 'Work' }])[0].subcategories).toEqual([]);
   });
 
   it('bounds each avoided combination to 300 characters', () => {
