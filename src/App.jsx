@@ -5,20 +5,16 @@ import MyWeek from './pages/MyWeek'
 import { useEffect, useState } from 'react'
 import {
   addPlan,
-  getCloset,
-  getLooks,
-  getPlans,
   removeLook,
   removePlan,
   saveLook,
   updatePlan,
-  updateItem,
 } from './closetStore'
-import { cropToClothing, needsCrop } from './cropToClothing'
+import { openCloset } from './openCloset'
 import { normalizeOutfit } from './outfit'
 import './App.css'
 import { getMe } from './api/auth'
-import { onSignedOut } from './api/config'
+import { onOffline, onOnline, onSignedOut } from './api/config'
 import AccountMenu from './components/AccountMenu'
 import WelcomeScreen from './components/WelcomeScreen'
 import fittingRoomTitle from './assets/branding/fitting-room-title.png'
@@ -56,26 +52,6 @@ function PageTitle({ eyebrow, src, alt }) {
   )
 }
 
-// Photos saved before cropping existed still have empty edges around the clothing. Crop each one once,
-// one at a time, and show it as it finishes. A photo that can't be cropped is tried again next time.
-async function cropOlderPhotos(items, isCancelled, setCloset) {
-  for (const item of items.filter(needsCrop)) {
-    if (isCancelled()) return
-    let image
-    try {
-      image = await cropToClothing(item.image)
-    } catch {
-      continue
-    }
-    if (isCancelled()) return
-    // null means she deleted it meanwhile, so there's nothing to show.
-    const updated = await updateItem(item.id, { image, cropped: true }).catch(() => null)
-    if (updated && !isCancelled()) {
-      setCloset((previous) => previous.map((piece) => (piece.id === updated.id ? updated : piece)))
-    }
-  }
-}
-
 function App() {
   const [activeTab, setActiveTab] = useState('closet')
   const [closet, setCloset] = useState([])
@@ -84,6 +60,14 @@ function App() {
   const [plans, setPlans] = useState([])
   const [closetLoading, setClosetLoading] = useState(true)
   const [closetError, setClosetError] = useState('')
+  // { done, total } while the phone's closet from before moves into the account (total null until known).
+  const [moving, setMoving] = useState(null)
+  // The move stopped (say, no connection): the pages still show, with a notice and Try again.
+  const [moveFailed, setMoveFailed] = useState(false)
+  // True while the last request couldn't reach the server.
+  const [offline, setOffline] = useState(false)
+  // Bumped by Try again, so the closet opens again.
+  const [openAttempt, setOpenAttempt] = useState(0)
   // The outfit on Style Me's dressing room. Kept here so it survives switching tabs,
   // and so My Week / Lookbook can open an outfit in Style Me.
   const [styleDraft, setStyleDraft] = useState(emptyDraft)
@@ -95,49 +79,91 @@ function App() {
   useEffect(() => {
     let cancelled = false
     getMe().then((result) => {
-      if (!cancelled) setAccount(result)
+      if (cancelled) return
+      setAccount(result)
+      // The server couldn't be reached, so say so before a change fails.
+      if (result.status === 'offline') setOffline(true)
     })
     // Any request answered "please sign in" brings back the welcome window.
     onSignedOut(() => setAccount({ status: 'signed-out' }))
+    // The offline banner shows while requests can't reach the server, and hides on the next answer.
+    onOffline(() => setOffline(true))
+    onOnline(() => setOffline(false))
+    const backOnline = () => setOffline(false)
+    window.addEventListener('online', backOnline)
     return () => {
       cancelled = true
       onSignedOut(() => {})
+      onOffline(() => {})
+      onOnline(() => {})
+      window.removeEventListener('online', backOnline)
     }
   }, [])
 
-  // Read saved clothes, looks and plans from IndexedDB. This only reads, so it never overwrites stored data.
-  function fetchCloset(isCancelled = () => false) {
-    Promise.all([getCloset(), getLooks(), getPlans()])
-      .then(([items, savedLooks, savedPlans]) => {
-        if (isCancelled()) return
-        setCloset(items)
-        setLooks(savedLooks)
-        setPlans(savedPlans)
-        cropOlderPhotos(items, isCancelled, setCloset)
-      })
-      .catch(() => {
-        if (!isCancelled()) setClosetError('Could not load your saved clothes.')
-      })
-      .finally(() => {
-        if (!isCancelled()) setClosetLoading(false)
-      })
-  }
-
+  // Opened while offline: ask again who is signed in when the connection comes back, or once when a
+  // request first gets an answer (server trouble or a slow answer fires no `online` event).
   useEffect(() => {
+    if (account.status !== 'offline') return
     let cancelled = false
-    fetchCloset(() => cancelled)
+    let askedOnAnswer = false
+    function recheck() {
+      getMe().then((result) => {
+        if (!cancelled && result.status !== 'offline') setAccount(result)
+      })
+    }
+    onOnline(() => {
+      setOffline(false)
+      if (askedOnAnswer) return
+      askedOnAnswer = true
+      recheck()
+    })
+    window.addEventListener('online', recheck)
+    return () => {
+      cancelled = true
+      onOnline(() => setOffline(false))
+      window.removeEventListener('online', recheck)
+    }
+  }, [account.status])
+
+  // Open the signed-in account's closet (offline: the last account's on this phone), moving the phone's
+  // closet from before into it first. openCloset.js decides; this shows what it says.
+  useEffect(() => {
+    if (account.status === 'checking') return
+    let cancelled = false
+    openCloset(account, {
+      closet: (shown) => {
+        setCloset(shown?.items || [])
+        setLooks(shown?.looks || [])
+        setPlans(shown?.plans || [])
+        setClosetLoading(!shown)
+        setClosetError('')
+      },
+      moving: setMoving,
+      moveFailed: setMoveFailed,
+      error: (message) => {
+        setClosetError(message)
+        setClosetLoading(false)
+      },
+      isCancelled: () => cancelled,
+    })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [account, openAttempt])
 
   function retryLoadCloset() {
     setClosetLoading(true)
     setClosetError('')
-    fetchCloset()
+    setOpenAttempt((attempt) => attempt + 1)
   }
 
-  // Each change is written to IndexedDB first, then shown, so the screen never shows unsaved data.
+  function retryMove() {
+    setMoveFailed(false)
+    setOpenAttempt((attempt) => attempt + 1)
+  }
+
+  // Each change is saved to the account (and the phone copy) first, then shown, so the screen never
+  // shows unsaved data.
   async function handleSaveLook(look) {
     const saved = await saveLook(look)
     setLooks((previous) => [...previous, saved])
@@ -185,6 +211,16 @@ function App() {
 
   // Same gate on every page: wait for saved data so new saves can't race the initial load.
   function whenLoaded(content) {
+    if (moving) {
+      return (
+        <div className="placeholder-card" role="status">
+          <p>
+            Moving your closet to your account…
+            {moving.total !== null && ` ${moving.done} of ${moving.total}`}
+          </p>
+        </div>
+      )
+    }
     if (closetLoading) {
       return (
         <div className="placeholder-card">
@@ -202,7 +238,19 @@ function App() {
         </div>
       )
     }
-    return content
+    return (
+      <>
+        {moveFailed && (
+          <div className="move-notice" role="alert">
+            <p>Couldn't finish moving your closet.</p>
+            <button type="button" onClick={retryMove}>
+              Try again
+            </button>
+          </div>
+        )}
+        {content}
+      </>
+    )
   }
 
   if (account.status === 'checking') return null
@@ -229,6 +277,12 @@ function App() {
           <AccountMenu user={account.user} onSignedOut={() => setAccount({ status: 'signed-out' })} />
         )}
       </header>
+
+      {offline && (
+        <p className="offline-banner" role="status">
+          You're offline. You can look around; changes need a connection.
+        </p>
+      )}
 
       {account.status === 'signed-out' ? (
         <WelcomeScreen onSignedIn={(user) => setAccount({ status: 'signed-in', user })} />

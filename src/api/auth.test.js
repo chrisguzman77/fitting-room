@@ -5,8 +5,10 @@ vi.mock('@simplewebauthn/browser', () => ({
   startAuthentication: vi.fn(),
   sendSignal: vi.fn(),
 }));
+vi.mock('../moveLocalCloset', () => ({ forgetMoveOwner: vi.fn() }));
 
 import { sendSignal, startAuthentication, startRegistration } from '@simplewebauthn/browser';
+import { forgetMoveOwner } from '../moveLocalCloset';
 import { createAccount, deleteAccount, getMe, signIn } from './auth';
 
 const GONE = "This passkey's account no longer exists.";
@@ -131,17 +133,32 @@ describe('deleteAccount', () => {
     });
   });
 
+  it("frees a move of the phone's old closet for the next account made here", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { deleted: true })));
+    await deleteAccount({ id: 'u1', name: 'Ana' });
+    expect(forgetMoveOwner).toHaveBeenCalledTimes(1);
+  });
+
+  it('still counts as deleted when the phone storage fails to forget the move', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { deleted: true })));
+    vi.mocked(forgetMoveOwner).mockRejectedValue(new Error('IndexedDB is unavailable.'));
+    await expect(deleteAccount({ id: 'u1', name: 'Ana' })).resolves.toBeUndefined();
+    expect(sendSignal).toHaveBeenCalled();
+  });
+
   it('asks the person to sign in again on a 401, and keeps the passkey: the account may still exist', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, { error: 'Please sign in.' })));
     const failure = await deleteAccount({ id: 'u1', name: 'Ana' }).catch((error) => error);
     expect(failure.message).toBe('Please sign in again to delete your account.');
     expect(failure.signedOut).toBe(true);
     expect(sendSignal).not.toHaveBeenCalled();
+    expect(forgetMoveOwner).not.toHaveBeenCalled();
   });
 
   it('throws, and sends no signal, when the server could not delete', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(500, { error: 'Something went wrong.' })));
     await expect(deleteAccount({ id: 'u1', name: 'Ana' })).rejects.toThrow('Could not delete your account. Please try again.');
     expect(sendSignal).not.toHaveBeenCalled();
+    expect(forgetMoveOwner).not.toHaveBeenCalled();
   });
 });
