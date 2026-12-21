@@ -11,6 +11,8 @@ const SLOTS: Record<Mode, Slot[]> = {
   dress: ['dress', 'shoes'],
 };
 const MAX_ITEMS = 300;
+// Cap on the wardrobe JSON in the prompt, in characters. A realistic 300-item closet is about 60,000.
+const MAX_CLOSET_CHARS = 100_000;
 // Real ids are short. Clipping one would break id matching, so longer ids are dropped instead.
 const MAX_ID_LENGTH = 100;
 
@@ -55,8 +57,18 @@ function isData(value: unknown): value is Data {
   return typeof value === 'object' && value !== null;
 }
 
+// Control characters, and invisible formatting ones (zero-width, bidi marks, line/paragraph separators).
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+const HAS_INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+// Padding with these would balloon after JSON.stringify (one control char becomes 6), so they never reach the prompt.
+// Line breaks and tabs (which count as whitespace) become spaces so words don't glue together; runs of spaces collapse.
 function clip(value: unknown, max = 200): string {
-  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+  if (typeof value !== 'string') return '';
+  const cleaned = value
+    .replace(INVISIBLE, (char) => (/\s/.test(char) ? ' ' : ''))
+    .replace(/\s+/g, ' ');
+  return cleaned.trim().slice(0, max);
 }
 
 function stringList(value: unknown, maxItems = 5, maxLength = 240): string[] {
@@ -66,10 +78,10 @@ function stringList(value: unknown, maxItems = 5, maxLength = 240): string[] {
 
 // Keep only the item info the stylist needs (never photos), and only well-formed items.
 export function cleanCloset(closet: unknown[]): StylistItem[] {
-  return closet
+  const items = closet
     .filter(
       (item): item is Data & { id: string; category: string } =>
-        isData(item) && typeof item.id === 'string' && item.id.length <= MAX_ID_LENGTH && typeof item.category === 'string',
+        isData(item) && typeof item.id === 'string' && item.id.length <= MAX_ID_LENGTH && !HAS_INVISIBLE.test(item.id) && typeof item.category === 'string',
     )
     .slice(0, MAX_ITEMS)
     .map((item) => ({
@@ -80,6 +92,16 @@ export function cleanCloset(closet: unknown[]): StylistItem[] {
       warmth: clip(item.warmth, 20),
       tags: stringList(item.tags, 10, 40),
     }));
+
+  // Keep items in order until the wardrobe JSON would pass the cap, then drop the rest.
+  let size = 2;
+  const kept: StylistItem[] = [];
+  for (const item of items) {
+    size += JSON.stringify(item).length + 1;
+    if (size > MAX_CLOSET_CHARS) break;
+    kept.push(item);
+  }
+  return kept;
 }
 
 // Gemini's structured-output schema. The type names are the REST API's strings

@@ -13,6 +13,8 @@ export default defineConfig({
       // The Worker answers /api/*, so the service worker must never serve the app page there.
       workbox: {
         navigateFallbackDenylist: [/^\/api\//],
+        // Precache the fonts so they work offline (woff2 is not in the default pattern).
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
       },
       manifest: {
         name: 'The Fitting Room',
