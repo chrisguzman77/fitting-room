@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../api/config';
 import { askDarling } from '../api/stylist';
+import ForecastWindow from '../components/ForecastWindow';
 import PlanOutfitModal from '../components/PlanOutfitModal';
 import { WindowControls } from '../components/WindowControls';
 import { OUTFIT_MODES, SLOT_LABELS, isOutfitEmpty, normalizeOutfit, outfitPieces, outfitSignature } from '../outfit';
-import { addDays, daysBetween, formatDate, relativeDayLabel, toDateKey } from '../dates';
+import { formatDate, relativeDayLabel, toDateKey } from '../dates';
 import './StyleMe.css';
 import arrowLeftImage from '../assets/buttons/button_point_left.png';
 import arrowRightImage from '../assets/buttons/button_point_right.png';
@@ -19,8 +20,6 @@ const EXAMPLE_REQUESTS = [
   { label: 'Presentation', text: "I have a presentation tomorrow. Professional but still cute, and it's freezing outside." },
   { label: 'Brunch', text: "Brunch with my friends and I want a 90s rom-com vibe." },
 ];
-// Open-Meteo only forecasts about two weeks ahead.
-const FORECAST_DAYS = 15;
 const TOAST_MS = 4000;
 
 // closet comes from App.jsx, so it always matches what My Closet shows.
@@ -39,7 +38,6 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
   const [darling, setDarling] = useState(null);
   const [forecastDate, setForecastDate] = useState(() => draft.planDate || toDateKey());
   const [forecast, setForecast] = useState(null);
-  const [checkingForecast, setCheckingForecast] = useState(false);
 
   const toastTimer = useRef(null);
   const adviceRef = useRef(null);
@@ -240,49 +238,6 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
     }
   }
 
-  const today = toDateKey();
-  const forecastOffset = daysBetween(today, forecastDate);
-  const forecastInRange = forecastOffset >= 0 && forecastOffset < FORECAST_DAYS;
-
-  async function checkForecast() {
-    if (checkingForecast) return;
-    if (!forecastInRange) {
-      setAskError('Forecasts only go about two weeks ahead. Describe the weather in your message instead ♡');
-      return;
-    }
-    if (!navigator.geolocation) {
-      setAskError("This browser can't share your location. Describe the weather in your message instead ♡");
-      return;
-    }
-
-    setCheckingForecast(true);
-    setAskError('');
-    try {
-      const position = await new Promise((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 600000 })
-      );
-      // Two decimals (about 1 km) is plenty for a forecast.
-      const params = new URLSearchParams({
-        lat: position.coords.latitude.toFixed(2),
-        lon: position.coords.longitude.toFixed(2),
-        date: forecastDate,
-      });
-      const response = await apiFetch(`/api/weather?${params}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
-
-      setForecast(data);
-    } catch (err) {
-      if (err?.code === 1) {
-        setAskError("Location is turned off, so Darling can't check the forecast. Just describe the weather instead ♡");
-      } else {
-        setAskError(err?.message && !err.code ? err.message : "Couldn't get the forecast. Describe the weather in your message instead ♡");
-      }
-    } finally {
-      setCheckingForecast(false);
-    }
-  }
-
   const planButtonLabel = draft.editingPlan ? '♡ Update This Plan' : '♡ Plan This Outfit';
 
   if (closet.length === 0) {
@@ -305,287 +260,257 @@ export default function StyleMe({ closet, looks, draft, setDraft, onSaveLook, on
   }
 
   return (
-    <div className="dressing-room">
-      <div className="dr-window-bar">
-        <span>♡ darling&apos;s dressing room ♡</span>
-        <WindowControls />
-      </div>
-
-      {draft.editingPlan && (
-        <div className="dr-banner">
-          <p>
-            Editing your plan for <strong>{formatDate(draft.editingPlan.date)}</strong>
-            {draft.editingPlan.occasion && <> · {draft.editingPlan.occasion}</>}. Changes only update that plan.
-          </p>
-          <button type="button" className="od-secondary-btn" onClick={stopEditingPlan}>
-            Stop editing
-          </button>
-        </div>
-      )}
-
-      <div className="dr-body">
-        {/* ---------- Right column: Ask Darling, then Darling's advice ---------- */}
-        <div className={`dr-side ${darling || asking ? 'has-advice' : ''}`}>
-          <section className="dr-ask" aria-labelledby="ask-darling-title">
-            <h3 id="ask-darling-title" className="dr-section-title">
-              Ask Darling ♡
-            </h3>
-            <p className="dr-hint">Tell Darling where you&apos;re going, the weather and the vibe.</p>
-
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                handleAsk(false);
-              }}
-            >
-              <label className="visually-hidden" htmlFor="darling-request">
-                Describe your plans
-              </label>
-              <textarea
-                id="darling-request"
-                className="dr-textarea"
-                rows={3}
-                maxLength={600}
-                placeholder="I'm going to brunch with friends and want a 90s rom-com vibe…"
-                value={request}
-                onChange={(event) => setRequest(event.target.value)}
-              />
-
-              <div className="od-chip-row dr-examples" aria-label="Example requests">
-                {EXAMPLE_REQUESTS.map((example) => (
-                  <button key={example.label} type="button" className="od-chip" onClick={() => setRequest(example.text)}>
-                    {example.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="dr-forecast">
-                {forecast ? (
-                  <span className="dr-forecast-chip">
-                    🌡️ {relativeDayLabel(forecast.date, today)}: {Math.round(forecast.high)}° / {Math.round(forecast.low)}°F
-                    {typeof forecast.rainChance === 'number' && ` · ${forecast.rainChance}% rain`}
-                    <button type="button" aria-label="Stop using the forecast" onClick={() => setForecast(null)}>
-                      ×
-                    </button>
-                  </span>
-                ) : (
-                  <>
-                    <label className="visually-hidden" htmlFor="forecast-date">
-                      Forecast date
-                    </label>
-                    <input
-                      id="forecast-date"
-                      type="date"
-                      className="dr-date-input"
-                      min={today}
-                      max={addDays(today, FORECAST_DAYS - 1)}
-                      value={forecastDate}
-                      onChange={(event) => setForecastDate(event.target.value)}
-                    />
-                    <button type="button" className="od-chip" onClick={checkForecast} disabled={checkingForecast || !forecastInRange}>
-                      {checkingForecast ? 'Checking…' : '📍 Use forecast'}
-                    </button>
-                  </>
-                )}
-              </div>
-              {!forecast && !forecastInRange && (
-                <p className="dr-hint">Forecasts only go about two weeks ahead. Describe the weather instead.</p>
-              )}
-
-              {askError && (
-                <p className="od-error" role="alert">
-                  {askError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                className="dr-art-btn dr-ask-btn"
-                disabled={asking}
-                aria-busy={asking}
-                aria-label="Ask Darling"
-              >
-                <img src={askDarlingButtonImage} alt="" />
-              </button>
-            </form>
-          </section>
-
-          {/* Only takes space once there's an answer (or the first one is loading). */}
-          <div className="dr-advice-slot" ref={adviceRef}>
-            {darling ? (
-              <DarlingCard darling={darling} closet={closet} changed={darling.signature !== signature} asking={asking} onTryAnother={() => handleAsk(true)} />
-            ) : (
-              asking && (
-                <AdviceFrame>
-                  <p className="dr-advice-loading" role="status">
-                    Darling is putting an outfit together…
-                  </p>
-                </AdviceFrame>
-              )
-            )}
-          </div>
+    <>
+      <ForecastWindow date={forecastDate} onDateChange={setForecastDate} forecast={forecast} onForecast={setForecast} />
+      <div className="dressing-room">
+        <div className="dr-window-bar">
+          <span>♡ darling&apos;s dressing room ♡</span>
+          <WindowControls />
         </div>
 
-        {/* ---------- The paper-doll outfit ---------- */}
-        <section className="dr-doll-area" aria-label="Your outfit">
-          <div className="dr-mode-toggle" role="group" aria-label="Outfit type">
-            <button type="button" aria-pressed={mode === 'separates'} onClick={() => setMode('separates')}>
-              Top + Bottom
+        {draft.editingPlan && (
+          <div className="dr-banner">
+            <p>
+              Editing your plan for <strong>{formatDate(draft.editingPlan.date)}</strong>
+              {draft.editingPlan.occasion && <> · {draft.editingPlan.occasion}</>}. Changes only update that plan.
+            </p>
+            <button type="button" className="od-secondary-btn" onClick={stopEditingPlan}>
+              Stop editing
             </button>
-            <button type="button" aria-pressed={mode === 'dress'} onClick={() => setMode('dress')}>
-              Dress
-            </button>
-          </div>
-
-          <div className="dr-doll">
-            {slots.map((slot) => {
-              const items = itemsIn(slot);
-              const item = shownItem(slot);
-              const position = item ? items.indexOf(item) + 1 : 0;
-              const label = SLOT_LABELS[slot];
-
-              return (
-                <div className={`dr-slot dr-slot-${slot}`} key={slot}>
-                  <button
-                    type="button"
-                    className="dr-arrow"
-                    onClick={() => step(slot, -1)}
-                    disabled={items.length < 2}
-                    aria-label={`Previous ${label.toLowerCase()}`}
-                  >
-                    <img src={arrowLeftImage} alt="" />
-                  </button>
-                  <figure className="dr-piece">
-                    {/* The category name is for screen readers only; just the 1/3 count shows. */}
-                    <figcaption className={items.length > 1 ? 'dr-slot-label' : 'visually-hidden'}>
-                      <span className="visually-hidden">{label}</span>
-                      {items.length > 1 && (
-                        <span className="dr-count">
-                          {position}/{items.length}
-                        </span>
-                      )}
-                    </figcaption>
-                    <div className="dr-piece-frame">
-                      {item ? (
-                        <img src={item.image} alt={item.name || label} />
-                      ) : (
-                        <span className="dr-piece-empty">{EMPTY_LABELS[slot]}</span>
-                      )}
-                    </div>
-                    {item?.name && <span className="dr-piece-name">{item.name}</span>}
-                  </figure>
-                  <button
-                    type="button"
-                    className="dr-arrow"
-                    onClick={() => step(slot, 1)}
-                    disabled={items.length < 2}
-                    aria-label={`Next ${label.toLowerCase()}`}
-                  >
-                    <img src={arrowRightImage} alt="" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            className="dr-art-btn dr-style-btn"
-            onClick={styleMe}
-            disabled={styling}
-            aria-busy={styling}
-            aria-label={styling ? 'Generating outfit…' : 'Generate outfit'}
-          >
-            <img src={styleMeButtonImage} alt="" />
-          </button>
-          {/* The artwork has no loading text, so announce it for screen readers. */}
-          <span className="visually-hidden" role="status">
-            {styling ? 'Styling your outfit…' : ''}
-          </span>
-          <label className="visually-hidden" htmlFor="look-name">Name this look</label>
-          <input
-            id="look-name"
-            type="text"
-            className="dr-textarea dr-look-name"
-            placeholder="Name this look (optional), e.g. Sunday brunch"
-            maxLength={40}
-            value={lookName}
-            onChange={(e) => setLookName(e.target.value)}
-            disabled={outfitEmpty || alreadySaved}
-          />
-          <div className="dr-actions">
-            <button
-              type="button"
-              className="dr-art-btn dr-save-btn"
-              onClick={handleSaveLook}
-              disabled={saving || outfitEmpty || alreadySaved}
-              aria-busy={saving}
-              // The artwork always reads "Save This Look", so the label carries the state;
-              // the fade (disabled) and the "Saved to your Lookbook!" toast show it on screen.
-              aria-label={saving ? 'Saving…' : alreadySaved ? 'Saved to your Lookbook' : 'Save This Look'}
-              title={alreadySaved ? 'Already saved to your Lookbook' : undefined}
-            >
-              <img src={saveThisLookButtonImage} alt="" />
-            </button>
-            {/* One button either way. The artwork reads "Plan This Outfit", so while editing a
-                planned outfit from My Week it keeps its "Update This Plan" text instead. */}
-            {draft.editingPlan ? (
-              <button
-                type="button"
-                className="od-secondary-btn"
-                onClick={() => setShowPlanModal(true)}
-                disabled={outfitEmpty}
-              >
-                {planButtonLabel}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="dr-art-btn dr-plan-btn"
-                onClick={() => setShowPlanModal(true)}
-                disabled={outfitEmpty}
-                aria-label="Plan This Outfit"
-              >
-                <img src={planOutfitButtonImage} alt="" />
-              </button>
-            )}
-          </div>
-          {outfitEmpty && <p className="dr-hint dr-center">Add a piece to save or plan this outfit.</p>}
-        </section>
-      </div>
-
-      <div className="dr-toast-region" role="status" aria-live="polite">
-        {toast && (
-          <div className={`dr-toast dr-toast-${toast.tone}`}>
-            <span>{toast.text}</span>
-            {toast.action && (
-              <button
-                type="button"
-                onClick={() => {
-                  setToast(null);
-                  toast.action.onClick();
-                }}
-              >
-                {toast.action.label}
-              </button>
-            )}
           </div>
         )}
-      </div>
 
-      {showPlanModal && (
-        <PlanOutfitModal
-          closet={closet}
-          outfit={currentOutfit}
-          plan={draft.editingPlan}
-          defaultDate={draft.planDate}
-          title={draft.editingPlan ? '♡ Update Planned Outfit' : '♡ Plan This Outfit'}
-          submitLabel={draft.editingPlan ? '♡ Save Changes' : '♡ Add to My Week'}
-          onSubmit={handlePlanSubmit}
-          onClose={() => setShowPlanModal(false)}
-        />
-      )}
-    </div>
+        <div className="dr-body">
+          {/* ---------- Right column: Ask Darling, then Darling's advice ---------- */}
+          <div className={`dr-side ${darling || asking ? 'has-advice' : ''}`}>
+            <section className="dr-ask" aria-labelledby="ask-darling-title">
+              <h3 id="ask-darling-title" className="dr-section-title">
+                Ask Darling ♡
+              </h3>
+              <p className="dr-hint">Tell Darling where you&apos;re going, the weather and the vibe.</p>
+
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  handleAsk(false);
+                }}
+              >
+                <label className="visually-hidden" htmlFor="darling-request">
+                  Describe your plans
+                </label>
+                <textarea
+                  id="darling-request"
+                  className="dr-textarea"
+                  rows={3}
+                  maxLength={600}
+                  placeholder="I'm going to brunch with friends and want a 90s rom-com vibe…"
+                  value={request}
+                  onChange={(event) => setRequest(event.target.value)}
+                />
+
+                <div className="od-chip-row dr-examples" aria-label="Example requests">
+                  {EXAMPLE_REQUESTS.map((example) => (
+                    <button key={example.label} type="button" className="od-chip" onClick={() => setRequest(example.text)}>
+                      {example.label}
+                    </button>
+                  ))}
+                </div>
+
+                {askError && (
+                  <p className="od-error" role="alert">
+                    {askError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="dr-art-btn dr-ask-btn"
+                  disabled={asking}
+                  aria-busy={asking}
+                  aria-label="Ask Darling"
+                >
+                  <img src={askDarlingButtonImage} alt="" />
+                </button>
+              </form>
+            </section>
+
+            {/* Only takes space once there's an answer (or the first one is loading). */}
+            <div className="dr-advice-slot" ref={adviceRef}>
+              {darling ? (
+                <DarlingCard darling={darling} closet={closet} changed={darling.signature !== signature} asking={asking} onTryAnother={() => handleAsk(true)} />
+              ) : (
+                asking && (
+                  <AdviceFrame>
+                    <p className="dr-advice-loading" role="status">
+                      Darling is putting an outfit together…
+                    </p>
+                  </AdviceFrame>
+                )
+              )}
+            </div>
+          </div>
+
+          {/* ---------- The paper-doll outfit ---------- */}
+          <section className="dr-doll-area" aria-label="Your outfit">
+            <div className="dr-mode-toggle" role="group" aria-label="Outfit type">
+              <button type="button" aria-pressed={mode === 'separates'} onClick={() => setMode('separates')}>
+                Top + Bottom
+              </button>
+              <button type="button" aria-pressed={mode === 'dress'} onClick={() => setMode('dress')}>
+                Dress
+              </button>
+            </div>
+
+            <div className="dr-doll">
+              {slots.map((slot) => {
+                const items = itemsIn(slot);
+                const item = shownItem(slot);
+                const position = item ? items.indexOf(item) + 1 : 0;
+                const label = SLOT_LABELS[slot];
+
+                return (
+                  <div className={`dr-slot dr-slot-${slot}`} key={slot}>
+                    <button
+                      type="button"
+                      className="dr-arrow"
+                      onClick={() => step(slot, -1)}
+                      disabled={items.length < 2}
+                      aria-label={`Previous ${label.toLowerCase()}`}
+                    >
+                      <img src={arrowLeftImage} alt="" />
+                    </button>
+                    <figure className="dr-piece">
+                      {/* The category name is for screen readers only; just the 1/3 count shows. */}
+                      <figcaption className={items.length > 1 ? 'dr-slot-label' : 'visually-hidden'}>
+                        <span className="visually-hidden">{label}</span>
+                        {items.length > 1 && (
+                          <span className="dr-count">
+                            {position}/{items.length}
+                          </span>
+                        )}
+                      </figcaption>
+                      <div className="dr-piece-frame">
+                        {item ? (
+                          <img src={item.image} alt={item.name || label} />
+                        ) : (
+                          <span className="dr-piece-empty">{EMPTY_LABELS[slot]}</span>
+                        )}
+                      </div>
+                      {item?.name && <span className="dr-piece-name">{item.name}</span>}
+                    </figure>
+                    <button
+                      type="button"
+                      className="dr-arrow"
+                      onClick={() => step(slot, 1)}
+                      disabled={items.length < 2}
+                      aria-label={`Next ${label.toLowerCase()}`}
+                    >
+                      <img src={arrowRightImage} alt="" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              className="dr-art-btn dr-style-btn"
+              onClick={styleMe}
+              disabled={styling}
+              aria-busy={styling}
+              aria-label={styling ? 'Generating outfit…' : 'Generate outfit'}
+            >
+              <img src={styleMeButtonImage} alt="" />
+            </button>
+            {/* The artwork has no loading text, so announce it for screen readers. */}
+            <span className="visually-hidden" role="status">
+              {styling ? 'Styling your outfit…' : ''}
+            </span>
+            <label className="visually-hidden" htmlFor="look-name">Name this look</label>
+            <input
+              id="look-name"
+              type="text"
+              className="dr-textarea dr-look-name"
+              placeholder="Name this look (optional), e.g. Sunday brunch"
+              maxLength={40}
+              value={lookName}
+              onChange={(e) => setLookName(e.target.value)}
+              disabled={outfitEmpty || alreadySaved}
+            />
+            <div className="dr-actions">
+              <button
+                type="button"
+                className="dr-art-btn dr-save-btn"
+                onClick={handleSaveLook}
+                disabled={saving || outfitEmpty || alreadySaved}
+                aria-busy={saving}
+                // The artwork always reads "Save This Look", so the label carries the state;
+                // the fade (disabled) and the "Saved to your Lookbook!" toast show it on screen.
+                aria-label={saving ? 'Saving…' : alreadySaved ? 'Saved to your Lookbook' : 'Save This Look'}
+                title={alreadySaved ? 'Already saved to your Lookbook' : undefined}
+              >
+                <img src={saveThisLookButtonImage} alt="" />
+              </button>
+              {/* One button either way. The artwork reads "Plan This Outfit", so while editing a
+                  planned outfit from My Week it keeps its "Update This Plan" text instead. */}
+              {draft.editingPlan ? (
+                <button
+                  type="button"
+                  className="od-secondary-btn"
+                  onClick={() => setShowPlanModal(true)}
+                  disabled={outfitEmpty}
+                >
+                  {planButtonLabel}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="dr-art-btn dr-plan-btn"
+                  onClick={() => setShowPlanModal(true)}
+                  disabled={outfitEmpty}
+                  aria-label="Plan This Outfit"
+                >
+                  <img src={planOutfitButtonImage} alt="" />
+                </button>
+              )}
+            </div>
+            {outfitEmpty && <p className="dr-hint dr-center">Add a piece to save or plan this outfit.</p>}
+          </section>
+        </div>
+
+        <div className="dr-toast-region" role="status" aria-live="polite">
+          {toast && (
+            <div className={`dr-toast dr-toast-${toast.tone}`}>
+              <span>{toast.text}</span>
+              {toast.action && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToast(null);
+                    toast.action.onClick();
+                  }}
+                >
+                  {toast.action.label}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {showPlanModal && (
+          <PlanOutfitModal
+            closet={closet}
+            outfit={currentOutfit}
+            plan={draft.editingPlan}
+            defaultDate={draft.planDate}
+            title={draft.editingPlan ? '♡ Update Planned Outfit' : '♡ Plan This Outfit'}
+            submitLabel={draft.editingPlan ? '♡ Save Changes' : '♡ Add to My Week'}
+            onSubmit={handlePlanSubmit}
+            onClose={() => setShowPlanModal(false)}
+          />
+        )}
+      </div>
+    </>
   );
 }
 

@@ -15,6 +15,59 @@
   background: #fff;
 }
 
+/* "Show forecast" chip, right-aligned just above the seven day cards. */
+.week-forecast-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+
+.week-forecast-row .od-chip {
+  background: #fce4ee;
+  font-weight: 700;
+}
+
+.week-forecast-row .od-chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.week-forecast-error {
+  margin: 0 0 8px;
+  text-align: right;
+}
+
+/* The chip's gap above the day cards comes from its own margin, not from .week-grid's top margin. */
+.week-forecast-row + .week-grid,
+.week-forecast-error + .week-grid {
+  margin-top: 0;
+}
+
+/* Icon, high (bold) and low (muted) under the date, inside the jump button. */
+.day-card-weather {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.day-card-weather b {
+  font-size: 0.8rem;
+}
+
+.day-card-weather em {
+  color: var(--text-muted);
+  font-style: normal;
+}
+
+/* The same weather as a line under each corkboard day's heading. */
+.week-day-weather {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
 /* Day name + date: scrolls to that day on the corkboard. Looks like plain card text. */
 .day-card-jump {
   width: 100%;
