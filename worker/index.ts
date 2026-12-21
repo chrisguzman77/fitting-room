@@ -1,11 +1,13 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { secureHeaders } from 'hono/secure-headers';
 import { pickOutfit, type ClosetItem } from './outfitPicker';
 import { buildPrompt, cleanCloset, responseSchema, validateRecommendation } from './darling';
 import { GeminiAnswerError, generateJson } from './gemini';
 import { describeFailure, isImageDataUrl, removeBackground } from './backgroundRemoval';
-import { ForecastUnavailableError, getForecast } from './weather';
+import { ForecastUnavailableError, getForecast, parseForecastRequest } from './weather';
 import auth from './auth';
+import { logError } from './log';
 import { readJson } from './readJson';
 import { requireUser, type SessionUser } from './sessions';
 
@@ -23,8 +25,10 @@ export interface Bindings {
 // `user` is set by requireUser on every route that needs a signed-in user.
 export type AppEnv = { Bindings: Bindings; Variables: { user?: SessionUser } };
 
-// Same cap the Express server had. A resized clothing photo is well under 1 MB.
-const MAX_BODY_BYTES = 15 * 1024 * 1024;
+// Every request is JSON text (a closet without photos, a passkey response) and well under 1 MB.
+const MAX_BODY_BYTES = 1024 * 1024;
+// Only a clothing photo is big: the client sends a 1000 px JPEG, but keep the cap the Express server had.
+const MAX_PHOTO_BODY_BYTES = 15 * 1024 * 1024;
 
 const app = new Hono<AppEnv>();
 
@@ -40,16 +44,36 @@ const rateLimit: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+// API answers are JSON, never pages or anything worth caching. This comes first so it also
+// covers the answers that return early (401, 413, 429) and the 404 and 500 ones.
 app.use(
   '/api/*',
-  bodyLimit({
-    maxSize: MAX_BODY_BYTES,
-    onError: (c) => c.json({ error: 'That upload is too large.', retryable: false }, 413),
+  secureHeaders({
+    strictTransportSecurity: 'max-age=31536000; includeSubDomains',
+    xFrameOptions: 'DENY',
+    contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
   }),
 );
+app.use('/api/*', async (c, next) => {
+  await next();
+  c.header('Cache-Control', 'no-store');
+});
 
-// Every /api route except sign-in and the health check needs a signed-in user.
+// Every /api route except sign-in and the health check needs a signed-in user. This runs before
+// the body limit so a signed-out caller can't make the Worker read a large body.
 app.use('/api/*', requireUser);
+
+const smallBody = bodyLimit({
+  maxSize: MAX_BODY_BYTES,
+  onError: (c) => c.json({ error: 'That upload is too large.', retryable: false }, 413),
+});
+const photoBody = bodyLimit({
+  maxSize: MAX_PHOTO_BODY_BYTES,
+  onError: (c) => c.json({ error: 'That upload is too large.', retryable: false }, 413),
+});
+app.use('/api/*', (c, next) =>
+  c.req.method === 'POST' && c.req.path === '/api/remove-background' ? photoBody(c, next) : smallBody(c, next),
+);
 
 // Sign-up and sign-in count per IP (there's no account yet), which slows account-making by script.
 app.use('/api/auth/register/*', rateLimit);
@@ -110,7 +134,7 @@ app.post('/api/recommend-outfit', rateLimit, async (c) => {
     if (error instanceof GeminiAnswerError) {
       return c.json({ error: 'Darling sent back an answer we could not read. Please try again.' }, 502);
     }
-    console.error('Gemini API Error:', error);
+    logError('Gemini API Error:', error);
     return c.json({ error: 'Darling could not put an outfit together right now. Please try again.' }, 500);
   }
 });
@@ -126,14 +150,14 @@ app.post('/api/remove-background', rateLimit, async (c) => {
   try {
     return c.json({ image: await removeBackground(c.env.IMAGES, image) });
   } catch (error) {
-    console.error('Cloudflare Images error:', error);
+    logError('Cloudflare Images error:', error);
     const failure = describeFailure(error);
     return c.json({ error: failure.error, retryable: failure.retryable }, failure.status);
   }
 });
 
 // The weather for a place and date, labelled "hot", "mild" or "cold".
-app.get('/api/weather', async (c) => {
+app.get('/api/weather', rateLimit, async (c) => {
   const lat = c.req.query('lat');
   const lon = c.req.query('lon');
 
@@ -141,13 +165,18 @@ app.get('/api/weather', async (c) => {
     return c.json({ error: 'Please send lat and lon.' }, 400);
   }
 
+  const request = parseForecastRequest(lat, lon, c.req.query('date'));
+  if (!request) {
+    return c.json({ error: 'Please send a valid lat, lon and date (YYYY-MM-DD).' }, 400);
+  }
+
   try {
-    return c.json(await getForecast(lat, lon, c.req.query('date')));
+    return c.json(await getForecast(request.lat, request.lon, request.date));
   } catch (error) {
     if (error instanceof ForecastUnavailableError) {
       return c.json({ error: 'Could not get the weather. Forecasts only go about 2 weeks ahead.' }, 502);
     }
-    console.error(error);
+    logError('Weather error:', error);
     return c.json({ error: 'Something went wrong getting the weather.' }, 500);
   }
 });
@@ -155,7 +184,7 @@ app.get('/api/weather', async (c) => {
 app.notFound((c) => c.json({ error: 'Not found.' }, 404));
 
 app.onError((error, c) => {
-  console.error(error);
+  logError('Unhandled error:', error);
   return c.json({ error: 'Something went wrong.' }, 500);
 });
 

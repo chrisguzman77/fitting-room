@@ -9,6 +9,7 @@ import {
 } from '@simplewebauthn/server';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import type { AppEnv } from './index';
+import { logError } from './log';
 import { readJson } from './readJson';
 import { clearSessionCookie, endSession, startSession } from './sessions';
 
@@ -107,7 +108,7 @@ auth.post('/auth/register/verify', async (c) => {
     expectedRPID: rpID,
     requireUserVerification: true,
   }).catch((error: unknown) => {
-    console.error('Passkey sign-up failed:', error);
+    logError('Passkey sign-up failed:', error);
     return null;
   });
   if (!verification?.verified) return c.json({ error: FAILED }, 400);
@@ -171,7 +172,7 @@ auth.post('/auth/login/verify', async (c) => {
       transports: passkey.transports ? (JSON.parse(passkey.transports) as string[]) : undefined,
     },
   }).catch((error: unknown) => {
-    console.error('Passkey sign-in failed:', error);
+    logError('Passkey sign-in failed:', error);
     return null;
   });
   if (!verification?.verified) return c.json({ error: FAILED }, 400);

@@ -15,14 +15,96 @@ describe('worker app', () => {
     expect(await res.json()).toEqual({ error: 'Not found.' });
   });
 
-  it('refuses bodies over 15 MB', async () => {
+  it('refuses bodies over 1 MB', async () => {
     const res = await app.request(
       '/api/outfit',
-      { method: 'POST', headers: { 'Content-Type': 'application/json', ...SIGNED_IN }, body: 'x'.repeat(15 * 1024 * 1024 + 1) },
+      { method: 'POST', headers: { 'Content-Type': 'application/json', ...SIGNED_IN }, body: 'x'.repeat(1024 * 1024 + 1) },
       testEnv(),
     );
     expect(res.status).toBe(413);
     expect(await res.json()).toEqual({ error: 'That upload is too large.', retryable: false });
+  });
+
+  it('lets a photo past 1 MB reach remove-background but refuses one over 15 MB', async () => {
+    const send = (size: number) =>
+      app.request(
+        '/api/remove-background',
+        { method: 'POST', headers: { 'Content-Type': 'application/json', ...SIGNED_IN }, body: 'x'.repeat(size) },
+        testEnv(),
+      );
+    expect((await send(2 * 1024 * 1024)).status).toBe(400);
+    expect((await send(15 * 1024 * 1024 + 1)).status).toBe(413);
+  });
+
+  it('turns away a signed-out caller before reading a large body', async () => {
+    const res = await app.request(
+      '/api/outfit',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(2 * 1024 * 1024) },
+      testEnv(),
+    );
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('API response headers', () => {
+  const expectHeaders = (res: Response) => {
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(res.headers.get('Strict-Transport-Security')).toBe('max-age=31536000; includeSubDomains');
+    expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+    expect(res.headers.get('Content-Security-Policy')).toBe("default-src 'none'; frame-ancestors 'none'");
+  };
+
+  it('are on a success', async () => {
+    const res = await app.request('/api/health', {}, testEnv());
+    expect(res.status).toBe(200);
+    expectHeaders(res);
+  });
+
+  it('are on a 400', async () => {
+    const res = await app.request('/api/outfit', postJson({ closet: [] }), testEnv());
+    expect(res.status).toBe(400);
+    expectHeaders(res);
+  });
+
+  it('are on a 401', async () => {
+    const res = await app.request('/api/outfit', { method: 'POST', body: '{}' }, testEnv());
+    expect(res.status).toBe(401);
+    expectHeaders(res);
+  });
+
+  it('are on a 404', async () => {
+    const res = await app.request('/api/nope', { headers: SIGNED_IN }, testEnv());
+    expect(res.status).toBe(404);
+    expectHeaders(res);
+  });
+
+  it('are on a 413', async () => {
+    const res = await app.request(
+      '/api/outfit',
+      { method: 'POST', headers: { 'Content-Type': 'application/json', ...SIGNED_IN }, body: 'x'.repeat(1024 * 1024 + 1) },
+      testEnv(),
+    );
+    expect(res.status).toBe(413);
+    expectHeaders(res);
+  });
+
+  it('are on a 429', async () => {
+    const limited = await app.request('/api/recommend-outfit', postJson({}), testEnv({ LIMITER: rateLimiter(false) }));
+    expect(limited.status).toBe(429);
+    expectHeaders(limited);
+  });
+
+  it('are on a 500 from onError', async () => {
+    const env = testEnv();
+    env.DB.prepare = () => {
+      throw new Error('db down');
+    };
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await app.request('/api/outfit', postJson({ closet: [] }), env);
+    spy.mockRestore();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'Something went wrong.' });
+    expectHeaders(res);
   });
 });
 
@@ -253,6 +335,39 @@ describe('GET /api/weather', () => {
     const url = requestedUrl(fetchMock);
     expect(url.searchParams.get('forecast_days')).toBe('1');
     expect(url.searchParams.has('start_date')).toBe(false);
+  });
+
+  it.each([
+    ['a comma list', 'lat=1,2&lon=3,4'],
+    ['a latitude out of range', 'lat=91&lon=0'],
+    ['a longitude out of range', 'lat=0&lon=181'],
+    ['exponent notation', 'lat=1e1&lon=2'],
+    ['text', 'lat=abc&lon=2'],
+    ['a made-up date', 'lat=1&lon=2&date=2026-02-31'],
+    ['a date with extra text', 'lat=1&lon=2&date=2026-12-24,2026-12-25'],
+  ])('refuses %s without calling Open-Meteo', async (_name, query) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await app.request(`/api/weather?${query}`, { headers: SIGNED_IN }, testEnv());
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Please send a valid lat, lon and date (YYYY-MM-DD).' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('sends Open-Meteo the cleaned-up numbers', async () => {
+    const fetchMock = vi.fn(async () => openMeteo(72));
+    vi.stubGlobal('fetch', fetchMock);
+    await app.request('/api/weather?lat=040.7128999&lon=-74.0060001', { headers: SIGNED_IN }, testEnv());
+    const url = requestedUrl(fetchMock);
+    expect(url.searchParams.get('latitude')).toBe('40.7129');
+    expect(url.searchParams.get('longitude')).toBe('-74.006');
+  });
+
+  it('rate limits per account', async () => {
+    const LIMITER = rateLimiter(false);
+    const res = await app.request('/api/weather?lat=1&lon=2', { headers: SIGNED_IN }, testEnv({ LIMITER }));
+    expect(res.status).toBe(429);
+    expect(LIMITER.keys).toEqual(['/api/weather:user:user-test']);
   });
 
   it('explains when Open-Meteo has no forecast', async () => {
