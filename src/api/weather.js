@@ -55,6 +55,7 @@ export function forecastErrorMessage(error) {
   if (error?.code === 1) {
     return "Location is turned off, so Darling can't check the forecast. Just describe the weather instead ♡";
   }
+  if (error?.offline) return "You're offline, so the forecast can't load. Try again once you're connected ♡";
   if (error?.message && !error.code) return error.message;
   return "Couldn't get the forecast. Try again in a moment ♡";
 }

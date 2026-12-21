@@ -30,6 +30,11 @@ describe('forecastErrorMessage', () => {
     expect(forecastErrorMessage(new Error('Could not get the weather.'))).toBe('Could not get the weather.');
   });
 
+  it('says the forecast needs a connection when offline', () => {
+    const offline = Object.assign(new Error("You're offline. Connect to make changes."), { offline: true });
+    expect(forecastErrorMessage(offline)).toBe("You're offline, so the forecast can't load. Try again once you're connected ♡");
+  });
+
   it('falls back to a generic message', () => {
     const fallback = "Couldn't get the forecast. Try again in a moment ♡";
     expect(forecastErrorMessage({ code: 2, message: 'position unavailable' })).toBe(fallback);
