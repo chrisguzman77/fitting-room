@@ -1,14 +1,19 @@
 import { apiFetch } from './config';
 import { OUTFIT_MODES, normalizeOutfit } from '../outfit';
+import { itemSubcategories } from '../subcategories';
 
-// Only the info Darling needs: never the photos (they're large and private).
-function lightCloset(closet) {
-  return closet.map(({ id, name, category, color, warmth, tags }) => ({ id, name, category, color, warmth, tags }));
+// Only the info Darling needs: never the photos (they're large and private). Each piece carries the
+// names of its subcategories, so a request like "something from my Work tops" can be met.
+function lightCloset(closet, subcategories) {
+  return closet.map((item) => {
+    const { id, name, category, color, warmth, tags } = item;
+    return { id, name, category, color, warmth, tags, subcategories: itemSubcategories(item, subcategories).map((each) => each.name) };
+  });
 }
 
 // Gemini AI stylist ("Ask Darling").
 // Sends the closet plus whatever the user typed; extra fields are optional.
-export async function getOutfitRecommendation({ closet, request, occasion, aesthetic, weather, forecast, today, avoid }) {
+export async function getOutfitRecommendation({ closet, subcategories, request, occasion, aesthetic, weather, forecast, today, avoid }) {
   let response;
   try {
     response = await apiFetch('/api/recommend-outfit', {
@@ -16,7 +21,7 @@ export async function getOutfitRecommendation({ closet, request, occasion, aesth
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ closet: lightCloset(closet), request, occasion, aesthetic, weather, forecast, today, avoid }),
+      body: JSON.stringify({ closet: lightCloset(closet, subcategories), request, occasion, aesthetic, weather, forecast, today, avoid }),
     });
   } catch (error) {
     console.error('API Error:', error);

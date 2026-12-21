@@ -107,6 +107,77 @@
   font-weight: bold;
 }
 
+/* A category's own subcategories, in a second row under the category chips.
+   isolation keeps the chips' phone-size hit areas (App.css) above this row's background. */
+.closet-subcategories {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -6px 0 18px;
+  padding: 8px;
+  background: #fdf0f6;
+  border: 1px dashed #e2c5d4;
+  border-radius: 12px;
+  isolation: isolate;
+}
+
+.closet-subcategories-label {
+  margin-right: 2px;
+  color: #a0657f;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+.closet-subcategories .closet-filter {
+  padding: 6px 12px;
+  background: #fff;
+  font-size: 0.8rem;
+}
+
+/* The picked one keeps a white chip with a heavier border, so it reads apart from the category row. */
+.closet-subcategories .closet-filter.selected {
+  background: #fff;
+  border-color: #c58ca8;
+  box-shadow: inset 0 0 0 1px #c58ca8;
+}
+
+.closet-subcategories .closet-filter-add {
+  border-style: dashed;
+  color: #a0657f;
+}
+
+.closet-filter-edit {
+  min-height: 32px;
+  padding: 4px 6px;
+  background: transparent;
+  border: 0;
+  color: #a0657f;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* On phones it gets the same invisible 44px-tall hit area as the chips around it (App.css). */
+@media (max-width: 768px) {
+  .closet-filter-edit {
+    position: relative;
+  }
+
+  .closet-filter-edit::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    left: 0;
+    right: 0;
+    top: min(0px, calc(50% - 22px));
+    bottom: min(0px, calc(50% - 22px));
+  }
+}
+
 .closet-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -220,6 +291,11 @@
   box-shadow: 7px 7px 0 #bd98ab;
 }
 
+/* It takes focus when it opens, as RetroModal does, without an outline around the whole window. */
+.closet-modal:focus {
+  outline: none;
+}
+
 .closet-modal-header {
   display: flex;
   align-items: center;
@@ -248,6 +324,12 @@
   color: #493349;
   font-size: 1.5rem;
   cursor: pointer;
+}
+
+/* While a save is running. */
+.closet-modal-header button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .closet-upload-form {
@@ -376,53 +458,70 @@
   cursor: not-allowed;
 }
 
-/* Custom Procreate remove button: only the artwork shows.
-   The PNG is wide (128x63), so it's sized by width and the height follows.
-   max-width shrinks it to fit narrow mobile cards. */
+/* Edit and Delete side by side under each piece. */
+.clothing-actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Custom Procreate edit and remove buttons: only the artwork shows.
+   Each is 66px wide (the art at about 72px) and both shrink together on a narrow phone card. */
+.clothing-edit-btn,
 .clothing-remove-btn {
   display: flex;
+  flex: 0 1 66px;
+  min-width: 0;
   align-items: center;
   justify-content: center;
-  width: fit-content;
-  max-width: 100%;
   min-height: 44px;
-  margin: 8px auto 0;
-  padding: 2px;
+  padding: 0;
   background: transparent;
   border: 0;
   border-radius: 10px;
   cursor: pointer;
 }
 
+/* The PNGs (128x63) have clear space around the button drawn in them. The image is 128/116 of the
+   button's width, and the negative margins (percentages of that width) leave its middle 116x42 in view:
+   the drawn button plus a little room for the hover shadow. */
+.clothing-edit-btn img,
 .clothing-remove-btn img {
   display: block;
-  width: 115px;
-  max-width: 100%;
+  flex: none;
+  width: 110.34%;
+  max-width: none;
   height: auto;
-  object-fit: contain;
+  margin: -7.76% -5.17% -10.34%;
   transition: transform 0.15s ease, filter 0.15s ease;
 }
 
+.clothing-edit-btn:hover:not(:disabled) img,
 .clothing-remove-btn:hover:not(:disabled) img {
   transform: scale(1.08);
   filter: drop-shadow(1px 2px 0 rgba(73, 51, 73, 0.18));
 }
 
+.clothing-edit-btn:focus-visible,
 .clothing-remove-btn:focus-visible {
   outline: 2px solid #c58ca8;
   outline-offset: 2px;
 }
 
+.clothing-edit-btn:disabled,
 .clothing-remove-btn:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .clothing-edit-btn img,
   .clothing-remove-btn img {
     transition: none;
   }
 
+  .clothing-edit-btn:hover:not(:disabled) img,
   .clothing-remove-btn:hover:not(:disabled) img {
     transform: none;
   }
@@ -538,4 +637,148 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+/* Edit: a piece whose photo hasn't downloaded yet. */
+.closet-photo-placeholder {
+  font-size: 3rem;
+}
+
+/* Subcategories in the Add/Edit pop-up: a toggle chip for each of the category's, then `＋ New`. */
+.closet-subcategory-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.closet-subcategory-field legend {
+  margin-bottom: 7px;
+  padding: 0;
+  color: #593a50;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.closet-subcategory-field .closet-field-hint,
+.closet-subcategory-field .closet-upload-error {
+  margin: 7px 0 0;
+}
+
+.closet-chip-new {
+  border-style: dashed;
+  background: #fff;
+  color: #a0657f;
+}
+
+/* `＋ New` once tapped: a small name box with Add. */
+.closet-new-subcategory {
+  display: inline-flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.closet-upload-form .closet-new-subcategory input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+/* The subcategories pop-up: one row per subcategory, then a name box to add one. */
+.closet-subcategory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.closet-subcategory-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  padding: 2px 4px 2px 12px;
+  background: #fff;
+  border: 1px solid #ead4df;
+  border-radius: 9px;
+}
+
+.closet-subcategory-name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: 1.05rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.closet-subcategory-count {
+  color: #917689;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.closet-subcategory-question {
+  /* On its own line, with Delete and Keep together under it. */
+  flex-basis: 100%;
+  padding: 10px 0 0;
+  font-size: 0.85rem;
+}
+
+/* Small text buttons, each with a full 44px tap target. */
+.closet-subcategory-action {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  background: transparent;
+  border: 0;
+  color: #a0657f;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.closet-subcategory-danger {
+  color: #a33152;
+  font-weight: 700;
+}
+
+.closet-subcategory-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.closet-subcategory-rename,
+.closet-subcategory-new {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.closet-subcategory-rename input,
+.closet-subcategory-new input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  background: white;
+  border: 1px solid #dec5d1;
+  border-radius: 9px;
+  color: var(--plum);
+  font: inherit;
+}
+
+.closet-subcategory-new input:disabled {
+  background: #f3eef1;
+  border-color: #e4d9df;
+  cursor: not-allowed;
 }

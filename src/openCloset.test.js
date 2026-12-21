@@ -143,7 +143,7 @@ describe('openCloset, signed in', () => {
     const other = screen()
     await openCloset(signedIn('u2'), other.ui)
     expect(other.all('moving')).toEqual([])
-    expect(other.last('closet')).toEqual({ items: [], looks: [], plans: [] })
+    expect(other.last('closet')).toEqual({ items: [], looks: [], plans: [], subcategories: [] })
     expect(server.account('u2').looks.size).toBe(0)
     expect(store.has('looks')).toBe(true)
     await openCloset({ status: 'signed-out' }, screen().ui)
@@ -192,6 +192,20 @@ describe('openCloset, signed in', () => {
     expect(store.get('plans:u1').map((each) => each.occasion)).toEqual(['Dinner'])
   })
 
+  it("shows the copy's subcategories at once, then the account's", async () => {
+    const work = { id: 'subcat-work', category: 'top', name: 'Work' }
+    store.set('lastUser', 'u1')
+    store.set('closet:u1', [])
+    store.set('subcategories:u1', [work])
+    server.account().subcategories.set('subcat-party', { id: 'subcat-party', category: 'dress', name: 'Going out' })
+    server.account().subcategories.set(work.id, work)
+    const { ui, all } = screen()
+
+    await openCloset(signedIn('u1'), ui)
+
+    expect(all('closet').map((closet) => ids(closet.subcategories))).toEqual([['subcat-work'], ['subcat-party', 'subcat-work']])
+  })
+
   it('without a copy, the pages wait for the server, and say so when it fails', async () => {
     server.fail = () => 503
     const { ui, all } = screen()
@@ -229,19 +243,29 @@ describe('openCloset, offline', () => {
     store.set('closet:u1', [{ ...shirt, image: 'data:image/png;base64,KEPT' }])
     const { ui, all } = screen()
     await openCloset({ status: 'offline' }, ui)
-    expect(all('closet')).toEqual([{ items: [{ ...shirt, image: 'data:image/png;base64,KEPT' }], looks: [], plans: [] }])
+    expect(all('closet')).toEqual([{ items: [{ ...shirt, image: 'data:image/png;base64,KEPT' }], looks: [], plans: [], subcategories: [] }])
     expect(server.requests).toEqual([])
+  })
+
+  it("shows the copy's subcategories", async () => {
+    const work = { id: 'subcat-work', category: 'top', name: 'Work' }
+    store.set('lastUser', 'u1')
+    store.set('closet:u1', [{ ...shirt, subcategories: ['subcat-work'] }])
+    store.set('subcategories:u1', [work])
+    const { ui, last } = screen()
+    await openCloset({ status: 'offline' }, ui)
+    expect(last('closet').subcategories).toEqual([work])
   })
 
   it('with no copy, shows the closet from before to look at, or nothing', async () => {
     const empty = screen()
     await openCloset({ status: 'offline' }, empty.ui)
-    expect(empty.all('closet')).toEqual([{ items: [], looks: [], plans: [] }])
+    expect(empty.all('closet')).toEqual([{ items: [], looks: [], plans: [], subcategories: [] }])
 
     oldCloset()
     const { ui, all } = screen()
     await openCloset({ status: 'offline' }, ui)
-    expect(all('closet')).toEqual([{ items: [shirt, jeans], looks: [look], plans: [plan] }])
+    expect(all('closet')).toEqual([{ items: [shirt, jeans], looks: [look], plans: [plan], subcategories: [] }])
     expect(store.get('closet')).toEqual([shirt, jeans])
   })
 })
