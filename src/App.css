@@ -79,6 +79,18 @@
   margin: 6px 0 0;
 }
 
+/* Under the header while requests can't reach the server. */
+.offline-banner {
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--cream);
+  border-bottom: 2px dashed #e8bfd2;
+  color: var(--plum);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
 h1, h2, h3, p {
   margin-top: 0;
 }
@@ -154,6 +166,37 @@ h1 {
 .placeholder-card button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* A small note above the page when moving the closet stopped; the page stays usable. */
+.move-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 20px;
+  padding: 10px 14px;
+  background: white;
+  border: 2px dashed #e8bfd2;
+  border-radius: 14px;
+}
+
+.move-notice p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.move-notice button {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pink);
+  color: var(--plum);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .bottom-nav {
