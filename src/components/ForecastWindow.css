@@ -1,0 +1,96 @@
+/* The small forecast window above the dressing room. Same window chrome, just smaller. */
+
+.forecast-window {
+  margin-bottom: 14px;
+  background: #fffaf7;
+  border: 2px solid #dcb9cb;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 3px 4px 0 #e3cbd6;
+}
+
+.fw-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #efc9dc;
+  color: #593a50;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: bold;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.fw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+}
+
+.fw-body .od-error,
+.fw-hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.fw-hint {
+  color: var(--text-muted);
+}
+
+/* Date and "Check forecast" stay on one row: the date input gives up width first. */
+.forecast-window .dr-forecast {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fw-check {
+  flex: 0 0 auto;
+  background: #fce4ee;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fw-check:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fw-date-input {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 6px 8px;
+  background: #fff;
+  border: 1px solid #dec5d1;
+  border-radius: 8px;
+  color: var(--plum);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.dr-forecast-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 10px;
+  background: #fff;
+  border: 1px solid #e2c5d4;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.dr-forecast-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}

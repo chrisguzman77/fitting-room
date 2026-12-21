@@ -525,3 +525,17 @@
   outline: 2px solid #c58ca8;
   outline-offset: 2px;
 }
+
+.closet-confirm-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 120px;
+  font-size: 3rem;
+}
+
+.closet-confirm-photo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}

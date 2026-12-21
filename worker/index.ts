@@ -5,7 +5,7 @@ import { pickOutfit, type ClosetItem } from './outfitPicker';
 import { buildPrompt, cleanCloset, responseSchema, validateRecommendation } from './darling';
 import { GeminiAnswerError, generateJson } from './gemini';
 import { describeFailure, isImageDataUrl, removeBackground } from './backgroundRemoval';
-import { ForecastUnavailableError, getForecast, parseForecastRequest } from './weather';
+import { ForecastUnavailableError, getForecast, getWeekForecast, parseForecastRequest } from './weather';
 import auth from './auth';
 import { logError } from './log';
 import { readJson } from './readJson';
@@ -176,6 +176,32 @@ app.get('/api/weather', rateLimit, async (c) => {
 
   try {
     return c.json(await getForecast(request.lat, request.lon, request.date));
+  } catch (error) {
+    if (error instanceof ForecastUnavailableError) {
+      return c.json({ error: 'Could not get the weather. Forecasts only go about 2 weeks ahead.' }, 502);
+    }
+    logError('Weather error:', error);
+    return c.json({ error: 'Something went wrong getting the weather.' }, 500);
+  }
+});
+
+// Seven days of weather from one Open-Meteo call, for My Week.
+app.get('/api/weather/week', rateLimit, async (c) => {
+  const lat = c.req.query('lat');
+  const lon = c.req.query('lon');
+  const start = c.req.query('start');
+
+  if (!lat || !lon || !start) {
+    return c.json({ error: 'Please send lat, lon and start.' }, 400);
+  }
+
+  const request = parseForecastRequest(lat, lon, start);
+  if (!request) {
+    return c.json({ error: 'Please send a valid lat, lon and start date (YYYY-MM-DD).' }, 400);
+  }
+
+  try {
+    return c.json({ days: await getWeekForecast(request.lat, request.lon, start) });
   } catch (error) {
     if (error instanceof ForecastUnavailableError) {
       return c.json({ error: 'Could not get the weather. Forecasts only go about 2 weeks ahead.' }, 502);
