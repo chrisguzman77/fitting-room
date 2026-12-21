@@ -14,7 +14,8 @@ export default defineConfig({
       workbox: {
         navigateFallbackDenylist: [/^\/api\//],
         // Precache the fonts so they work offline (woff2 is not in the default pattern).
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff2}'],
+        // The manifest icons are added by the plugin already, so the rest of the art stays out.
+        globPatterns: ['**/*.{js,css,html,woff2}'],
       },
       manifest: {
         name: 'The Fitting Room',

@@ -94,6 +94,15 @@ describe('API response headers', () => {
     expectHeaders(limited);
   });
 
+  it('rate-limits sign-in before reading a large body', async () => {
+    const res = await app.request(
+      '/api/auth/login/options',
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: 'x'.repeat(1024 * 1024 + 1) },
+      testEnv({ LIMITER: rateLimiter(false) }),
+    );
+    expect(res.status).toBe(429);
+  });
+
   it('are on a 500 from onError', async () => {
     const env = testEnv();
     env.DB.prepare = () => {

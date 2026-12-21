@@ -63,6 +63,11 @@ app.use('/api/*', async (c, next) => {
 // the body limit so a signed-out caller can't make the Worker read a large body.
 app.use('/api/*', requireUser);
 
+// Sign-up and sign-in count per IP (there's no account yet), which slows account-making by script.
+// They run before the body limit, which reads a whole chunked body into memory, so a limited caller can't make us hold 1 MB.
+app.use('/api/auth/register/*', rateLimit);
+app.use('/api/auth/login/*', rateLimit);
+
 const tooLarge = (c: Context) => c.json({ error: 'That upload is too large.', retryable: false }, 413);
 const smallBody = bodyLimit({
   maxSize: MAX_BODY_BYTES,
@@ -76,9 +81,6 @@ app.use('/api/*', (c, next) =>
   c.req.method === 'POST' && c.req.path === '/api/remove-background' ? photoBody(c, next) : smallBody(c, next),
 );
 
-// Sign-up and sign-in count per IP (there's no account yet), which slows account-making by script.
-app.use('/api/auth/register/*', rateLimit);
-app.use('/api/auth/login/*', rateLimit);
 app.route('/api', auth);
 
 app.get('/api/health', (c) => c.json({ status: 'ok', message: 'The Fitting Room backend is running!' }));
@@ -133,6 +135,7 @@ app.post('/api/recommend-outfit', rateLimit, async (c) => {
     return c.json(validateRecommendation(answer, items));
   } catch (error) {
     if (error instanceof GeminiAnswerError) {
+      logError('Gemini answer unreadable:', error);
       return c.json({ error: 'Darling sent back an answer we could not read. Please try again.' }, 502);
     }
     logError('Gemini API Error:', error);

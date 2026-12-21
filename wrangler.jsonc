@@ -29,6 +29,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  // worker/gemini.ts sends thinkingConfig.thinkingLevel, which Gemini 3 and later accept.
+  // An older model (e.g. 2.5, which uses thinkingBudget) needs that setting changed too.
   "vars": { "GEMINI_MODEL": "gemini-3.8-flash" },
   "observability": { "enabled": true }
 }
